@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2, 9);
 const DAYS = ['Ponedjeljak','Utorak','Srijeda','Četvrtak','Petak','Subota','Nedjelja'];
 const SLOTS = [['b','Doručak'],['l','Ručak'],['d','Večera']];
-const CATS = [['POP','⭐ Popularno'],['Chicken','Piletina'],['BEEF','Govedina i teletina'],['Seafood','Riba'],['VEG','Vegetarijansko i vegansko'],['SALAD','Salate'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko']];
+const CATS = [['POP','⭐ Popularno'],['BALKAN','🇧🇦 Balkan'],['Chicken','Piletina'],['BEEF','Govedina i teletina'],['Seafood','Riba'],['VEG','Vegetarijansko i vegansko'],['SALAD','Salate'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko'],['MORE','Još iz svijeta']];
 const PRESET_TAGS = ['Doručak','Ručak','Večera','Slatko','Brzo','Proteini','Vegan'];
 const API = 'https://www.themealdb.com/api/json/v1/1/';
 /* preporučeni popularni recepti iz TheMealDB (provjereno: bez govedine i teletine) */
@@ -402,13 +402,24 @@ function vPlan() {
 }
 function vDiscover() {
   return `<h1>Otkrij</h1>
+  <form id="dsearch" class="row field"><input id="dq" type="search" placeholder="Traži recepte (npr. ćevapi, piletina, pasta)" value="${esc(ui.dq || '')}" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">🔍</button></form>
   <div class="scrollx">${CATS.filter(c => c[0] !== 'BEEF' || showBeef()).map(([k, n]) => `<button class="chip ${ui.cat===k?'on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
   <div id="dgrid"><div class="spin">Učitavam…</div></div>
-  <p class="muted" style="font-size:12px;margin-top:18px">Izvor: TheMealDB (besplatna baza recepata, na engleskom).</p>`;
+  <p class="muted" style="font-size:12px;margin-top:18px">Izvori: vlastita zbirka balkanskih recepata (bosanski) te besplatne baze TheMealDB i DummyJSON (engleski, mogu se prevesti).</p>`;
 }
 const uniq = arr => { const s = new Set(); return arr.filter(m => m && !s.has(m.idMeal) && s.add(m.idMeal)); };
 const mealNames = m => { const n = []; for (let i = 1; i <= 20; i++) { const x = (m['strIngredient' + i] || '').trim(); if (x) n.push(x); } return n; };
+const djMap = x => ({idMeal:'dj' + x.id, strMeal:x.name, strMealThumb:x.image, strArea:x.cuisine, _dj:x.id, _ing:(x.ingredients || []).join(' ; '), _r:x});
 async function loadCat(cat) {
+  if (cat === 'MORE') {
+    const j = await getJSON('https://dummyjson.com/recipes?limit=0&select=name,cuisine,tags,mealType,ingredients,instructions,prepTimeMinutes,cookTimeMinutes,servings,caloriesPerServing,image', 2);
+    return (j.recipes || []).map(djMap);
+  }
+  if (cat === 'BAL') {
+    const res = await Promise.all(['Croatian', 'Greek', 'Turkish'].map(a => getJSON(API + 'filter.php?a=' + a).then(x => x.meals || []).catch(() => null)));
+    if (res.every(x => x === null)) throw new Error('mreža nije dostupna');
+    return uniq([].concat(...res.map(x => x || [])));
+  }
   if (cat === 'VEG' || cat === 'SALAD' || cat === 'BEEF') {
     const reqs = cat === 'VEG' ? ['filter.php?c=Vegetarian', 'filter.php?c=Vegan'] : cat === 'BEEF' ? ['filter.php?c=Beef', 'filter.php?i=Veal'] : ['search.php?s=salad', 'search.php?s=slaw'];
     const res = await Promise.all(reqs.map(q => getJSON(API + q).then(x => x.meals || []).catch(() => null)));
@@ -419,6 +430,23 @@ async function loadCat(cat) {
   }
   return (await getJSON(API + 'filter.php?c=' + cat)).meals || [];
 }
+async function runSearch(card, mcard, mok) {
+  const q = (ui.dq || '').trim(), box = () => $('#dgrid'); if (!q) { ui.cat = 'POP'; render(); return; }
+  const nq = q.toLowerCase().replace(/[čć]/g, 'c').replace(/š/g, 's').replace(/ž/g, 'z').replace(/đ/g, 'd');
+  const own = BALKAN.map((b, i) => [b, i]).filter(([b]) => (b.title + ' ' + b.ingredients).toLowerCase().replace(/[čć]/g, 'c').replace(/š/g, 's').replace(/ž/g, 'z').replace(/đ/g, 'd').includes(nq) && !badText(b.title + ' ' + b.ingredients)).map(([b, i]) => card('bopen', i, b.img, b.title, b.area));
+  const head = c => `<div class="top"><b>Rezultati: „${esc(q)}“</b><button class="link" data-a="dclear">✕ Očisti</button></div>` + c;
+  box().innerHTML = head(`<div class="grid">${own.join('')}</div><div id="sres"><div class="spin">Tražim u bazama…</div></div>`);
+  let terms = [q]; try { const en = await toEN(q); if (en.length) terms.push(en.join(' ')); terms.push(...en.slice(0, 2)); } catch {}
+  terms = [...new Set(terms.map(t => t.trim()).filter(Boolean))].slice(0, 4);
+  const found = new Map(); let okReq = 0;
+  await Promise.all(terms.flatMap(t => [
+    getJSON(API + 'search.php?s=' + encodeURIComponent(t), 1).then(r => { okReq++; (r.meals || []).forEach(m => { if (!hasBV(mealNames(m))) found.set(m.idMeal, m); }); }).catch(() => {}),
+    getJSON('https://dummyjson.com/recipes/search?q=' + encodeURIComponent(t) + '&limit=20', 1).then(r => { okReq++; (r.recipes || []).forEach(x => found.set('dj' + x.id, djMap(x))); }).catch(() => {})
+  ]));
+  if (ui.cat !== 'SEARCH' || !$('#sres')) return;
+  const list = [...found.values()].filter(mok);
+  $('#sres').innerHTML = list.length ? `<div class="grid" style="margin-top:14px">${list.map(mcard).join('')}</div>` : (own.length ? '' : `<div class="empty">${okReq ? 'Ništa nije nađeno. Probaj drugu riječ ili engleski naziv.' : 'Ne mogu pretražiti baze (mreža?).<br><button class="btn s" data-a="retry">↻ Pokušaj ponovo</button>'}</div>`);
+}
 async function fillDiscover() {
   const cat = ui.cat; if (!$('#dgrid')) return;
   await ensureBlocked();
@@ -428,7 +456,19 @@ async function fillDiscover() {
     const rest = POP_MEALS.filter(([id, t]) => okMeal(id, t)).map(([id, t, f]) => card('dopen', id, MEAL_IMG + f + '/preview', t, ''));
     $('#dgrid').innerHTML = `<div class="grid">${own.concat(rest).join('')}</div>`; ensureBlocked(); return;
   }
-  const key = 'c:' + cat, show = list => { if (ui.cat === cat && $('#dgrid')) $('#dgrid').innerHTML = `<div class="grid">${list.filter(m => okMeal(m.idMeal, m.strMeal)).map(m => card('dopen', m.idMeal, m.strMealThumb + '/preview', m.strMeal, '')).join('')}</div>`; };
+  const mcard = m => m._dj ? (cache['dj:' + m._dj] = m._r, card('djopen', m._dj, m.strMealThumb, m.strMeal, m.strArea)) : card('dopen', m.idMeal, m.strMealThumb + '/preview', m.strMeal, '');
+  const mok = m => okMeal(m.idMeal, m.strMeal) && !(m._ing && badText(m._ing));
+  if (cat === 'BALKAN') {
+    const own = BALKAN.map((b, i) => [b, i]).filter(([b]) => !badText(b.title + ' ' + b.ingredients)).map(([b, i]) => card('bopen', i, b.img, b.title, b.area));
+    $('#dgrid').innerHTML = `<div class="grid">${own.join('')}</div><div class="sec">Iz susjedstva (Hrvatska, Grčka, Turska)</div><div id="bapi"><div class="spin">Učitavam…</div></div>`;
+    const put = l => { if ($('#bapi') && ui.cat === 'BALKAN') $('#bapi').innerHTML = `<div class="grid">${l.filter(mok).map(mcard).join('')}</div>`; };
+    const cb = cache['c:BAL'] || LS.get('c:BAL');
+    try { if (cb) { put(cb); loadCat('BAL').then(l => { cache['c:BAL'] = l; LS.set('c:BAL', l); put(l); }).catch(() => {}); } else { const l = await loadCat('BAL'); cache['c:BAL'] = l; LS.set('c:BAL', l); put(l); } }
+    catch { if ($('#bapi')) $('#bapi').innerHTML = `<div class="empty" style="padding:16px">Ne mogu učitati (mreža).<br><button class="btn s" data-a="retry">↻ Pokušaj ponovo</button></div>`; }
+    return;
+  }
+  if (cat === 'SEARCH') { await runSearch(card, mcard, mok); return; }
+  const key = 'c:' + cat, show = list => { if (ui.cat === cat && $('#dgrid')) $('#dgrid').innerHTML = `<div class="grid">${list.filter(mok).map(mcard).join('')}</div>`; };
   await ensureBlocked();
   const cached = cache[key] || LS.get(key);
   const fresh = loadCat(cat).then(l => { cache[key] = l; LS.set(key, l); return l; });
@@ -445,6 +485,7 @@ function vDmeal() {
   <div class="hero" ${img(m.img)}></div><h2>${esc(m.title)}</h2>
   <div class="chips"><span class="chip">${esc(m.cat)}</span>${m.area ? `<span class="chip">${esc(m.area)}</span>` : ''}</div>
   <button class="btn" data-a="dsave" ${saved ? 'disabled' : ''}>${saved ? '✓ Spremljeno u moje recepte' : '＋ Spremi u moje recepte'}</button>
+  ${m.en && !saved ? `<button class="btn s" style="margin-top:0" data-a="dsave" data-tr="1">＋ Spremi i prevedi na bosanski</button>` : ''}
   <div class="sec">Sastojci</div>${m.ingredients.split('\n').map(t => `<div class="item"><span class="tx">${esc(t)}</span></div>`).join('')}
   <div class="sec">Priprema</div><div class="steps">${esc(m.steps)}</div>`;
 }
@@ -870,6 +911,11 @@ document.addEventListener('click', async e => {
       let added = 0, skipped = 0; items.forEach(x => { added += addToShop([x], x.from); skipped += addToShop.skip; });
       render(); toast(`Dodano: ${added}` + (skipped ? `, preskočeno (špajz): ${skipped}` : '')); break; }
     case 'cat': ui.cat = id; render(); break;
+    case 'dclear': ui.dq = ''; ui.cat = 'POP'; render(); break;
+    case 'bopen': { const b = BALKAN[+id]; ui.dm = {id:'bal:' + id, title:b.title, img:b.img, cat:'Balkan', area:b.area, ingredients:b.ingredients, steps:b.steps, rec:{time:String(b.time), servings:String(b.servings), mode:'servings', tags:['Balkan'], src:'Balkan · foto: Wikimedia Commons', url:b.page}}; go('dmeal'); break; }
+    case 'djopen': { const r = cache['dj:' + id]; if (!r) { toast('Otvori listu ponovo'); break; }
+      ui.dm = {id:'dj:' + id, title:r.name, img:r.image, cat:r.cuisine || 'Svijet', area:'', en:true, ingredients:(r.ingredients || []).join('\n'), steps:(r.instructions || []).join('\n'),
+        rec:{time:String((r.prepTimeMinutes || 0) + (r.cookTimeMinutes || 0) || ''), servings:String(r.servings || ''), mode:'servings', tags:[r.cuisine].concat(r.mealType || []).filter(Boolean), nut:{kcal:String(r.caloriesPerServing || ''), p:'', c:'', f:''}, src:'DummyJSON'}}; go('dmeal'); break; }
     case 'retry': ui.view ? render() : render(); break;
     case 'dopen': {
       ui.dm = null; go('dmeal');
@@ -877,14 +923,17 @@ document.addEventListener('click', async e => {
         const m = (cache['m:' + id] = cache['m:' + id] || (await getJSON(API + 'lookup.php?i=' + id)).meals[0]);
         const ing = []; for (let i = 1; i <= 20; i++) { const n = (m['strIngredient' + i] || '').trim(); if (n) ing.push(((m['strMeasure' + i] || '').trim() + ' ' + n).trim()); }
         if (hasBV(ing) || badText(m.strMeal)) { (ui.hide = ui.hide || new Set()).add(m.idMeal); toast('Ovaj recept sadrži meso koje si isključio, pa je sakriven'); ui.view = null; ui.dm = null; render(); break; }
-        ui.dm = {id:m.idMeal, title:m.strMeal, img:m.strMealThumb, cat:m.strCategory, area:m.strArea, ingredients:ing.join('\n'), steps:(m.strInstructions || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).join('\n')};
+        ui.dm = {id:m.idMeal, en:true, title:m.strMeal, img:m.strMealThumb, cat:m.strCategory, area:m.strArea, ingredients:ing.join('\n'), steps:(m.strInstructions || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).join('\n')};
         if (ui.view === 'dmeal') render();
       } catch { toast('Ne mogu učitati recept'); ui.view = null; render(); }
       break; }
     case 'dsave': {
       const m = ui.dm; toast('Spremam…'); const im = await localize(m.img);
       S.recipes.unshift({...newDraft(), id:uid(), mid:m.id, title:m.title, img:im, ingredients:metricize(m.ingredients), steps:metricSteps(m.steps), src:'TheMealDB', tags:[m.cat], ...(m.rec || {})});
-      save(); render(); toast('Spremljeno u tvoje recepte'); break; }
+      save();
+      if (t.dataset.tr) { ui.draft = fullRecipe(S.recipes[0]); go('edit'); setTimeout(() => { const b = $('[data-a=translate]'); if (b) b.click(); }, 150); }
+      else { render(); toast('Spremljeno u tvoje recepte'); }
+      break; }
     case 'timer': startTimer(+t.dataset.min, t.dataset.l); break;
     case 'tx': ui.timers = ui.timers.filter(x => x.id !== id); drawTimers(); break;
     case 'wake': if (ui.wakeOn) { ui.wakeOn = false; try { ui.wake && ui.wake.release(); } catch {} ui.wake = null; } else { ui.wakeOn = true; await wakeReq(); if (!ui.wakeOn) toast('Ovo nije podržano na ovom telefonu'); } render(); break;
@@ -958,6 +1007,7 @@ document.addEventListener('submit', async e => {
   if (id === 'pform') {
     const add = $('#pin').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
     add.forEach(x => { if (!S.pantry.includes(x)) S.pantry.push(x); }); save(); pantrySheet(); if (!ui.view || ui.view === 'recipe') render(); }
+  if (id === 'dsearch') { ui.dq = $('#dq').value.trim(); ui.cat = ui.dq ? 'SEARCH' : 'POP'; render(); return; }
   if (id === 'sform') {
     const v = $('#sname').value.trim(); if (!v) return; const d = +$('#sexp').value;
     S.stock.push({id:uid(), name:v, exp:d ? addDays(d) : '', added:dkey(new Date())}); save(); render(); $('#sname').focus(); }

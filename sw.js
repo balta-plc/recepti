@@ -1,6 +1,6 @@
-const V = 'recepti-v7';
+const V = 'recepti-v8';
 const IMG = 'img-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon-180.png'];
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
