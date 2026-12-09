@@ -121,11 +121,18 @@ const headText = s => s.replace(/^#+\s*/, '').replace(/:$/, '');
 function dkey(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
 function weekStart(off) { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + off * 7); return d; }
 function fetchT(u, o = {}, ms = 12000) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms); return fetch(u, {...o, signal:ac.signal}).finally(() => clearTimeout(tm)); }
+async function viaJina(u) { // rezerva ako mreža blokira izravan pristup
+  const r = await fetchT('https://r.jina.ai/' + u, {headers:{Accept:'application/json'}}, 15000);
+  if (!r.ok) throw new Error('rezerva ' + r.status); const j = await r.json(); return JSON.parse(j.data.content);
+}
 async function getJSON(u, tries = 2) {
+  let last;
   for (let i = 0; i < tries; i++) {
-    try { const r = await fetchT(u); if (!r.ok) throw new Error(r.status); return await r.json(); }
-    catch (e) { if (i === tries - 1) throw e; await new Promise(ok => setTimeout(ok, 700)); }
+    try { const r = await fetchT(u, {}, 9000); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+    catch (e) { last = e; if (i < tries - 1) await new Promise(ok => setTimeout(ok, 500)); }
   }
+  if (u.startsWith(API)) { try { return await viaJina(u); } catch (e) { last = last || e; } }
+  throw last;
 }
 const LS = {
   get(k) { try { const o = JSON.parse(localStorage.getItem(k)); return o && Date.now() - o.t < 432e5 ? o.v : null; } catch { return null; } },
@@ -133,17 +140,24 @@ const LS = {
 };
 /* bez govedine i teletine u „Otkrij“ */
 const BV_RE = /beef|veal|brisket|oxtail|calf\b/i;
-async function ensureBlocked() {
-  if (ui.blocked) return ui.blocked;
-  try { const c = JSON.parse(localStorage.getItem('blk') || 'null'); if (c && Date.now() - c.t < 6048e5 && c.ids.length) return ui.blocked = new Set(c.ids); } catch {}
+// ugrađen spisak (recepti s govedinom/teletinom u TheMealDB), pa filter radi odmah i bez interneta; dopunjava se u pozadini
+const BLOCK_SEED = '52770,52781,52803,52804,52810,52812,52824,52826,52827,52834,52844,52873,52874,52876,52878,52881,52903,52904,52927,52930,52935,52938,52941,52943,52947,52950,52952,52979,52992,52996,52997,52998,53000,53006,53013,53017,53021,53029,53031,53042,53052,53053,53055,53056,53057,53058,53060,53063,53068,53069,53070,53071,53095,53096,53098,53099,53109,53112,53125,53126,53133,53134,53135,53140,53141,53146,53193,53199,53211,53217,53229,53238,53251,53281,53299,53300,53301,53311,53317,53319,53326,53328,53329,53332,53334,53335,53343,53350,53359,53366,53370,53412,53421,53443,53446,53447,53457,53463,53469,53470,53482,53488,53489,53511,53517,53520,53533,53539,53545'.split(',');
+async function refreshBlocked() {
   const ids = new Set();
   try {
-    const names = (await getJSON(API + 'list.php?i=list')).meals.map(m => m.strIngredient).filter(n => BV_RE.test(n) && !/tomato/i.test(n));
+    const names = (await getJSON(API + 'list.php?i=list', 1)).meals.map(m => m.strIngredient).filter(n => BV_RE.test(n) && !/tomato/i.test(n));
     await Promise.all(names.map(async n => { try { ((await getJSON(API + 'filter.php?i=' + encodeURIComponent(n.replace(/ /g, '_')), 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {} }));
     try { ((await getJSON(API + 'filter.php?c=Beef', 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {}
   } catch {}
-  if (ids.size) { try { localStorage.setItem('blk', JSON.stringify({t:Date.now(), ids:[...ids]})); } catch {} ui.blocked = ids; }
-  return ids;
+  if (ids.size) { ids.forEach(i => ui.blocked.add(i)); try { localStorage.setItem('blk', JSON.stringify({t:Date.now(), ids:[...ui.blocked]})); } catch {} }
+}
+async function ensureBlocked() {
+  if (ui.blocked) return ui.blocked;
+  ui.blocked = new Set(BLOCK_SEED);
+  let fresh = false;
+  try { const c = JSON.parse(localStorage.getItem('blk') || 'null'); if (c && c.ids && c.ids.length) { c.ids.forEach(i => ui.blocked.add(i)); fresh = Date.now() - c.t < 6048e5; } } catch {}
+  if (!fresh) refreshBlocked();
+  return ui.blocked;
 }
 const okMeal = (id, title) => !(ui.blocked && ui.blocked.has(id)) && !BV_RE.test(title || '');
 const hasBV = names => names.some(n => BV_RE.test(n) && !/tomato/i.test(n));
@@ -393,12 +407,13 @@ async function fillDiscover() {
     $('#dgrid').innerHTML = `<div class="grid">${own.concat(rest).join('')}</div>`; ensureBlocked(); return;
   }
   const key = 'c:' + cat, show = list => { if (ui.cat === cat && $('#dgrid')) $('#dgrid').innerHTML = `<div class="grid">${list.filter(m => okMeal(m.idMeal, m.strMeal)).map(m => card('dopen', m.idMeal, m.strMealThumb + '/preview', m.strMeal, '')).join('')}</div>`; };
+  await ensureBlocked();
   const cached = cache[key] || LS.get(key);
   const fresh = getJSON(API + 'filter.php?c=' + cat).then(r => { const l = r.meals || []; cache[key] = l; LS.set(key, l); return l; });
   try {
-    if (cached) { await ensureBlocked(); show(cached); fresh.then(async l => { await ensureBlocked(); show(l); }).catch(() => {}); }
-    else { const [l] = await Promise.all([fresh, ensureBlocked()]); show(l); }
-  } catch { if (ui.cat === cat && $('#dgrid')) $('#dgrid').innerHTML = `<div class="empty">Ne mogu učitati recepte (slaba mreža ili servis ne radi).<br><button class="btn s" data-a="retry">↻ Pokušaj ponovo</button></div>`; }
+    if (cached) { show(cached); fresh.then(show).catch(() => {}); }
+    else show(await fresh);
+  } catch (e) { if (ui.cat === cat && $('#dgrid')) $('#dgrid').innerHTML = `<div class="empty">Ne mogu učitati recepte (slaba mreža ili servis ne radi).<br><span style="font-size:12px">${esc(String(e && e.message || e).slice(0, 80))}</span><br><button class="btn s" data-a="retry">↻ Pokušaj ponovo</button></div>`; }
 }
 function vDmeal() {
   const m = ui.dm;

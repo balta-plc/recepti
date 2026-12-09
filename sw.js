@@ -1,4 +1,4 @@
-const V = 'recepti-v4';
+const V = 'recepti-v5';
 const IMG = 'img-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
@@ -24,7 +24,18 @@ async function swr(e) {
 async function imgFirst(req) {
   const c = await caches.open(IMG), h = await c.match(req);
   if (h) return h;
-  try { const r = await fetch(req); if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; } catch { return Response.error(); }
+  try { const r = await fetch(req); if (r && (r.ok || r.type === 'opaque')) { c.put(req, r.clone()); return r; } throw 0; }
+  catch {
+    // ako mreža blokira sliku, probaj preko besplatnog proxyja za slike
+    try {
+      const u = new URL(req.url);
+      if (/themealdb\.com$/.test(u.hostname)) {
+        const r2 = await fetch('https://images.weserv.nl/?w=400&url=' + encodeURIComponent(u.hostname + u.pathname.replace(/\/preview$/, '')));
+        if (r2 && r2.ok) { c.put(req, r2.clone()); return r2; }
+      }
+    } catch {}
+    return Response.error();
+  }
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
