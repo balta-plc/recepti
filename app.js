@@ -461,7 +461,7 @@ async function importLink(url) {
   let im = [].concat(rec.image || [])[0]; if (im && im.url) im = im.url;
   const d = newDraft();
   d.title = dec(rec.name); d.time = String(dur(rec.totalTime) || dur(rec.cookTime) || dur(rec.prepTime) || '');
-  d.servings = String(parseInt([].concat(rec.recipeYield || [])[0]) || '');
+  d.servings = ((String([].concat(rec.recipeYield || [])[0] || '').match(/\d+/) || [''])[0]);
   d.ingredients = metricize([].concat(rec.recipeIngredient || []).map(x => dec(x).replace(/^[▢☐□•·\-\s]+/, '')).filter(Boolean).join('\n'));
   d.steps = metricSteps(flat(rec.recipeInstructions).map(s => s.replace(/^\d+[.)]\s*/, '')).join('\n'));
   const nu = rec.nutrition || {}, gn = x => { const v = parseFloat(String(x || '').replace(',', '.')); return v ? String(Math.round(v)) : ''; };
@@ -674,7 +674,7 @@ document.addEventListener('click', async e => {
       const n = addToShop(items, r.title), sk = addToShop.skip; render();
       toast(n ? `Dodano u kupovinu: ${n}` + (sk ? ` (preskočeno, imaš u špajzu: ${sk})` : '') : (sk ? 'Sve što si odabrao/la već imaš u špajzu' : 'Ništa nije odabrano')); break; }
     case 'addmenu': modal(`<h3>Novi recept</h3><button class="btn" style="margin-top:0" data-a="new">✍️ Napiši svoj recept</button><button class="btn s" data-a="linkask">🔗 Uvezi s linka</button>`); break;
-    case 'linkask': modal(`<h3>Uvezi s linka</h3><form id="linkform"><input id="linkin" type="url" inputmode="url" placeholder="https://…" autocomplete="off"><button class="btn">Uvezi</button></form><p class="muted" style="font-size:12px;line-height:1.45">Radi s većinom sajtova s receptima. Link se šalje besplatnom posredničkoj usluzi (allorigins.win) koja dohvati stranicu. Nakon uvoza možeš sve urediti.</p>`); break;
+    case 'linkask': modal(`<h3>Uvezi s linka</h3><form id="linkform"><input id="linkin" type="url" inputmode="url" placeholder="https://…" autocomplete="off"><button class="btn">Uvezi</button></form><p class="muted" style="font-size:12px;line-height:1.45">Radi s većinom sajtova s receptima. Link se šalje besplatnoj posredničkoj usluzi (Jina Reader) koja dohvati stranicu. Neki sajtovi to blokiraju pa uvoz ne uspije. Nakon uvoza možeš sve urediti, a dugmetom „Prevedi“ prevesti na bosanski.</p>`); break;
     case 'new': closeModal(); ui.draft = newDraft(); go('edit'); break;
     case 'edit': ui.draft = fullRecipe(recipe(id)); go('edit'); break;
     case 'mode': readForm(); ui.draft.mode = id; render(); break;
