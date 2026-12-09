@@ -434,10 +434,10 @@ async function localize(url) { // sliku s neta spremi u smanjenom obliku (radi i
 /* ---------- uvoz s linka ---------- */
 async function importLink(url) {
   let html = null, got = false;
-  for (const p of [u => 'https://corsproxy.io/?url=' + encodeURIComponent(u), u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u), u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)]) {
+  for (const [p, hd] of [[u => 'https://r.jina.ai/' + u, {'X-Return-Format':'html'}], [u => 'https://corsproxy.io/?url=' + encodeURIComponent(u), {}], [u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u), {}]]) {
     try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
-      const r = await fetch(p(url), {signal:ac.signal}); clearTimeout(tm); if (!r.ok) continue;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      const r = await fetch(p(url), {signal:ac.signal, headers:hd}); clearTimeout(tm); if (!r.ok) continue;
       const t = await r.text(); got = true;
       if (/ld\+json|itemtype/i.test(t)) { html = t; break; }
     } catch {}
