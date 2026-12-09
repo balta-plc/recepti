@@ -4,9 +4,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2, 9);
 const DAYS = ['Ponedjeljak','Utorak','Srijeda','Četvrtak','Petak','Subota','Nedjelja'];
 const SLOTS = [['b','Doručak'],['l','Ručak'],['d','Večera']];
-const CATS = [['Chicken','Piletina'],['Seafood','Riba'],['Vegetarian','Vegetarijansko'],['Vegan','Vegansko'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko']];
+const CATS = [['POP','⭐ Popularno'],['Chicken','Piletina'],['Seafood','Riba'],['Vegetarian','Vegetarijansko'],['Vegan','Vegansko'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko']];
 const PRESET_TAGS = ['Doručak','Ručak','Večera','Slatko','Brzo','Proteini','Vegan'];
 const API = 'https://www.themealdb.com/api/json/v1/1/';
+/* ugrađeni popularni recepti (tekst napisan za ovu aplikaciju; foto: Wikimedia Commons) */
+const POPULAR = [{
+  title:'San Sebastián cheesecake (baskijski)', cat:'Popularno', area:'Španija · jako popularan',
+  img:'https://upload.wikimedia.org/wikipedia/commons/thumb/b/bd/San_Sebastian_Cheesecake.jpg/960px-San_Sebastian_Cheesecake.jpg',
+  rec:{time:'55', mode:'pan', servings:'8', pan:{shape:'round', d:20, l:30, w:20}, tags:['Slatko'], src:'La Viña · foto: Wikimedia Commons, CC BY-SA 3.0', nut:{kcal:'520', p:'8', c:'26', f:'43'}},
+  ingredients:'600 g krem sira (sobne temperature)\n180 g šećera\n4 jaja (sobne temperature)\n300 ml slatkog vrhnja (30–35% masti)\n20 g brašna\n1 žličica ekstrakta vanilije\nprstohvat soli',
+  steps:'Zagrij pećnicu na 220 °C (gornje i donje grijanje). Kalup promjera 20 cm obloži s dva lista papira za pečenje tako da papir viri preko ruba; papir prije toga zgužvaj pa ga raširi da se lakše priljubi.\nU velikoj posudi izmiksaj krem sir i šećer dok ne bude potpuno glatko.\nDodaj jaja, jedno po jedno, i miksaj samo dok se ne sjedine.\nUlij vrhnje, dodaj vaniliju i sol pa promiješaj.\nProsij brašno preko smjese i kratko umiješaj, dok nema grudvica. Ne miksaj dugo da ne uđe puno zraka.\nSmjesu ulij u kalup i lagano udari kalupom o radnu površinu da izađu mjehurići.\nPeci 40–45 minuta, dok vrh ne postane tamno smeđ, gotovo zagorjen, a sredina ostane da se još lagano trese.\nOstavi da se hladi u kalupu najmanje 1 sat na sobnoj temperaturi (sredina će se malo slegnuti, to je normalno).\nStavi u frižider najmanje 4 sata, a najbolje preko noći. Služi hladno ili na sobnoj temperaturi.'
+}];
 const AISLES = [['produce','🥦','Voće i povrće'],['bakery','🍞','Pekara'],['meat','🥩','Meso i riba'],['dairy','🧀','Mliječno i jaja'],['pantry','🥫','Suho i začini'],['other','🛒','Ostalo']];
 const AKW = {
   pantry:'sirće|sirce|ocat|vinegar|brašn|brasn|šećer|secer|sol!|soli!|papar|ulj|riž|riza|tjestenin|makaron|zob|grah|leć|lec|slanutak|med!|meda!|začin|zacin|soda|prašak|prasak|kakao|čokolad|cokolad|orah|badem|flour|sugar|salt|pepper|oil|rice|pasta|oats|beans|lentil|honey|spice|cocoa|chocolate|nuts|almond|cumin|cinnamon|cimet|vanil|kvasac|yeast|keks|biscuit|bijeli luk u prahu',
@@ -84,7 +92,8 @@ function syConflict() {
 }
 function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
-  const o = {recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {}};
+  const o = {recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {},
+    pantry:Array.isArray(s.pantry) ? s.pantry : [], templates:Array.isArray(s.templates) ? s.templates : [], prefs:s.prefs && typeof s.prefs === 'object' ? s.prefs : {}};
   o.shop = o.shop.map(i => {
     if (i.name !== undefined) return i;
     const p = parseLine(i.text || ''); const b = p.qty != null ? toBase(p, 1) : null;
@@ -94,7 +103,7 @@ function normalize(s) {
 }
 
 /* ---------- stanje UI ---------- */
-const ui = {tab:'recipes', view:null, id:null, q:'', filter:'all', sel:new Set(), tg:null, week:0, cat:'Chicken', draft:null, dm:null, timers:[], wake:null, wakeOn:false};
+const ui = {tab:'recipes', view:null, id:null, q:'', filter:'all', sel:new Set(), tg:null, week:0, cat:'POP', draft:null, dm:null, timers:[], wake:null, wakeOn:false};
 const cache = {};
 
 /* ---------- pomoćne ---------- */
@@ -152,10 +161,11 @@ function lineText(p, f) {
 function shopText(i) { if (i.qty == null) return i.name; const [q, u] = showQty(i.qty, i.unit); return [fmt(q), u, i.name].filter(Boolean).join(' '); }
 
 /* ---------- kupovina ---------- */
-function addToShop(items, from) {
-  let n = 0;
+function addToShop(items, from, force) {
+  let n = 0; addToShop.skip = 0;
   items.forEach(({p, f}) => {
     const key = p.name.toLowerCase();
+    if (!force && inPantry(p.name)) { addToShop.skip++; return; }
     if (p.qty == null) {
       const ex = S.shop.find(i => !i.done && i.qty == null && i.name.toLowerCase() === key);
       if (ex) { if (from && !ex.from.includes(from)) ex.from.push(from); }
@@ -193,7 +203,7 @@ function baseChip(r) {
 function allTags() { const t = new Set(); S.recipes.forEach(r => (r.tags || []).forEach(x => t.add(x))); return [...t].sort(); }
 function vRecipes() {
   const tags = allTags();
-  return `<div class="top"><h1 style="margin:0">Recepti</h1><button class="link" data-a="settings" aria-label="Postavke">⋯</button></div>
+  return `<div class="top"><h1 style="margin:0">Recepti</h1><div><button class="link" data-a="rand" aria-label="Šta da kuham?" style="font-size:20px">🎲</button> <button class="link" data-a="settings" aria-label="Postavke">⋯</button></div></div>
   <div class="field"><input id="q" type="search" placeholder="Pretraži recepte" value="${esc(ui.q)}"></div>
   <div class="scrollx"><button class="chip ${ui.filter==='all'?'on':''}" data-a="flt" data-id="all">Sve</button><button class="chip ${ui.filter==='fav'?'on':''}" data-a="flt" data-id="fav">♥ Favoriti</button>${tags.map(t => `<button class="chip ${ui.filter===t?'on':''}" data-a="flt" data-id="${esc(t)}">${esc(t)}</button>`).join('')}</div>
   <div id="rgrid">${recipeGrid()}</div>
@@ -206,7 +216,7 @@ function recipeGrid() {
   if (!list.length) return `<div class="empty">Ništa nije nađeno.</div>`;
   return `<div class="grid">${list.map(r => `<button class="card" data-a="open" data-id="${r.id}">
     <div class="im" ${img(r.img)}>${r.img ? '' : '🍽️'}</div><div class="t">${r.fav ? '♥ ' : ''}${esc(r.title)}</div>
-    <div class="m">${[r.time ? esc(r.time) + ' min' : '', esc(baseChip(r))].filter(Boolean).join(' · ')}</div></button>`).join('')}</div>`;
+    <div class="m">${[r.time ? esc(r.time) + ' min' : '', esc(baseChip(r)), r.rating ? '★' + r.rating : ''].filter(Boolean).join(' · ')}</div></button>`).join('')}</div>`;
 }
 function scaleBox(r) {
   const t = ui.tg;
@@ -232,7 +242,7 @@ function facText(r) {
 function ingHTML(r) {
   const f = factor(r), ls = lines(r);
   const body = ls.map((raw, i) => isHead(raw) ? `<div class="sec">${esc(headText(raw))}</div>` :
-    `<button class="item" data-a="tsel" data-id="${i}"><span class="cb ${ui.sel.has(i)?'on':''}">${ui.sel.has(i)?'✓':''}</span><span class="tx">${esc(lineText(parseLine(raw), f))}</span></button>`).join('');
+    `<button class="item" data-a="tsel" data-id="${i}"><span class="cb ${ui.sel.has(i)?'on':''}">${ui.sel.has(i)?'✓':''}</span><span class="tx">${esc(lineText(parseLine(raw), f))}</span>${inPantry(parseLine(raw).name) ? '<span class="pill">špajz</span>' : ''}</button>`).join('');
   const n = ls.filter((raw, i) => !isHead(raw) && ui.sel.has(i)).length;
   return (body || '<p class="muted">Nema sastojaka.</p>') + `<button class="btn" data-a="addshop" data-id="${r.id}" ${n ? '' : 'disabled'}>＋ Dodaj u kupovinu (${n})</button>`;
 }
@@ -260,6 +270,12 @@ function vRecipe() {
   <div class="sec">Sastojci</div><div id="ings">${ingHTML(r)}</div>
   <button class="btn s" data-a="toplan" data-id="${r.id}">Dodaj u plan ishrane</button>
   ${r.steps ? `<div class="sec">Priprema</div>${'wakeLock' in navigator ? `<button class="btn s" style="margin-top:0" data-a="wake">${ui.wakeOn ? '☀️ Ekran ostaje upaljen (isključi)' : '☀️ Ne gasi ekran dok kuham'}</button>` : ''}<div>${stepsHTML(r)}</div>` : ''}
+  <div class="sec">Moje iskustvo</div>
+  <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(r.rating || 0) >= n ? 'on' : ''}" data-a="rate" data-id="${n}" aria-label="Ocjena ${n}">★</button>`).join('')}</div>
+  <div class="field" style="margin-top:10px"><textarea id="note" style="min-height:70px" placeholder="Bilješka (npr. manje soli, duže peći…)">${esc(r.note || '')}</textarea></div>
+  <button class="btn s" data-a="cooked" data-id="${r.id}">✔ Označi kao skuhano danas</button>
+  <p class="muted" style="font-size:13px">${cookedText(r)}</p>
+  <button class="btn s" data-a="print">🖨 Štampaj recept</button>
   <div style="height:20px"></div><button class="link d" data-a="del" data-id="${r.id}">Obriši recept</button>`;
 }
 function refreshScale(box) {
@@ -305,7 +321,7 @@ function vShop() {
   const open = S.shop.filter(i => !i.done), done = S.shop.filter(i => i.done);
   const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button><button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[5])[1]}</button></div>`;
   const groups = AISLES.map(([k, e, n]) => [e, n, open.filter(i => (i.aisle || 'other') === k)]).filter(g => g[2].length);
-  return `<h1>Kupovina</h1>
+  return `<div class="top"><h1 style="margin:0">Kupovina</h1><div><button class="link" data-a="pantry">🏠 Špajz</button> <button class="link" data-a="shareshop">↗︎ Podijeli</button></div></div>
   <form id="shopform" class="row field"><input id="shopin" placeholder="npr. 2 jaja ili mlijeko" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
   ${groups.map(([e, n, it]) => `<div class="sec">${e} ${n}</div>${it.map(row).join('')}`).join('')}
   ${!S.shop.length ? `<div class="empty"><b>🛒</b>Lista je prazna.<br>Otvori recept i dodaj sastojke jednim dodirom.</div>` : ''}
@@ -328,7 +344,8 @@ function vPlan() {
   }
   return `<h1>Plan ishrane</h1>
   <div class="top"><button class="link" data-a="wk" data-id="-1">‹</button><b>${fmtD(st)} – ${fmtD(en)}</b><button class="link" data-a="wk" data-id="1">›</button></div>
-  ${days}<button class="btn" data-a="weekshop">🛒 Dodaj sastojke sedmice u kupovinu</button>`;
+  ${days}<div class="ghost"><button class="btn s" data-a="copyweek">↻ Kopiraj prošlu sedmicu</button><button class="btn s" data-a="tpl">📋 Predlošci</button></div>
+  <button class="btn" data-a="weekshop">🛒 Dodaj sastojke sedmice u kupovinu</button>`;
 }
 function vDiscover() {
   return `<h1>Otkrij</h1>
@@ -338,6 +355,7 @@ function vDiscover() {
 }
 async function fillDiscover() {
   const cat = ui.cat; if (!$('#dgrid')) return;
+  if (cat === 'POP') { $('#dgrid').innerHTML = `<div class="grid">${POPULAR.map((m, i) => `<button class="card" data-a="popen" data-id="${i}"><div class="im" ${img(m.img)}></div><div class="t">${esc(m.title)}</div><div class="m">${esc(m.area)}</div></button>`).join('')}</div>`; return; }
   try {
     const key = 'c:' + cat; cache[key] = cache[key] || (await getJSON(API + 'filter.php?c=' + cat)).meals || [];
     if (ui.cat !== cat || !$('#dgrid')) return;
@@ -359,6 +377,7 @@ function vDmeal() {
 /* ---------- render ---------- */
 const VIEWS = {recipes:vRecipes, recipe:vRecipe, edit:vEdit, shop:vShop, plan:vPlan, discover:vDiscover, dmeal:vDmeal};
 function render(top) {
+  applyPrefs();
   const v = ui.view || ui.tab;
   $('#main').innerHTML = VIEWS[v]();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === ui.tab));
@@ -370,7 +389,7 @@ function render(top) {
 }
 function go(view, id) {
   ui.view = view; ui.id = id ?? null;
-  if (view === 'recipe') { const r = recipe(id); if (r) { initTg(r); ui.sel = new Set(lines(r).map((_, i) => i)); } }
+  if (view === 'recipe') { const r = recipe(id); if (r) { initTg(r); ui.sel = new Set(lines(r).map((raw, i) => ({raw, i})).filter(x => !isHead(x.raw) && !inPantry(parseLine(x.raw).name)).map(x => x.i)); } }
   render(true);
 }
 
@@ -465,6 +484,9 @@ async function settingsSheet() {
   modal(`<h3>Postavke</h3><button class="btn s" style="margin-top:0" data-a="export">⬆︎ Spremi sigurnosnu kopiju</button>
   <label class="btn s">⬇︎ Vrati iz kopije<input id="impfile" type="file" accept=".json,application/json" hidden></label>
   <p class="muted" style="font-size:13px;line-height:1.45;margin-top:10px">Bez sinhronizacije su podaci samo na ovom telefonu. Povremeno spremi kopiju (npr. u iCloud Drive).</p><p class="muted" id="stor" style="font-size:12px;margin-top:8px"></p>
+  <div class="sec">Izgled</div>
+  <div class="chips">${[['auto','Automatski'],['light','Svijetla'],['dark','Tamna']].map(([k, n]) => `<button class="chip ${(S.prefs.theme || 'auto') === k ? 'on' : ''}" data-a="theme" data-id="${k}">${n}</button>`).join('')}</div>
+  <div class="chips">${[['m','Normalan tekst'],['l','Veći'],['xl','Najveći']].map(([k, n]) => `<button class="chip ${(S.prefs.fs || 'm') === k ? 'on' : ''}" data-a="fs" data-id="${k}">${n}</button>`).join('')}</div>
   <div class="sec">Sinhronizacija između uređaja (nije obavezno)</div>` + (syOn()
     ? `<p class="muted" id="systatus" style="font-size:13px;margin-bottom:8px">${SY.at ? 'Zadnje: ' + new Date(SY.at).toLocaleString('bs') : ''}</p>
        <div class="field"><label>Tvoj kod (upiši ga na drugom uređaju)</label><input readonly value="${esc(SY.code)}" onfocus="this.select()"></div>
@@ -476,6 +498,56 @@ async function settingsSheet() {
        <div class="field"><label>Kod (ostavi ovaj ili upiši kod s drugog uređaja)</label><input id="sy-code" value="${(crypto.randomUUID ? crypto.randomUUID() : uid() + uid() + uid()).replace(/-/g, '')}"></div>
        <button class="btn" data-a="syon">Uključi sinhronizaciju</button><p class="muted" id="systatus" style="font-size:12px"></p>`));
   try { const e = await navigator.storage.estimate(); const el = $('#stor'); if (el) el.textContent = `Zauzeto: ${(e.usage / 1048576).toFixed(1)} MB · ${S.recipes.length} recepata`; } catch {}
+}
+
+/* ---------- špajz, predlošci, nasumični prijedlog, izgled ---------- */
+function inPantry(name) { const n = String(name).toLowerCase(); return (S.pantry || []).some(p => p && n.includes(p)); }
+function cookedText(r) {
+  const c = r.cooked || []; if (!c.length) return 'Još nisi označio/la da si ovo kuhao/la.';
+  const d = new Date(c[c.length - 1] + 'T00:00:00');
+  return `Kuhano ${c.length}× · zadnji put ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}.`;
+}
+function applyPrefs() {
+  const p = S.prefs || {}, h = document.documentElement;
+  if (p.theme === 'light' || p.theme === 'dark') h.dataset.theme = p.theme; else h.removeAttribute('data-theme');
+  h.dataset.fs = p.fs || 'm';
+  const dark = p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#111214' : '#ffffff';
+}
+function pantrySheet() {
+  modal(`<h3>🏠 Špajz</h3><p class="muted" style="font-size:13px;line-height:1.45;margin-bottom:10px">Stvari koje uvijek imaš kod kuće (sol, ulje, brašno…). Kad dodaješ sastojke recepta u kupovinu, ove se preskaču. Odvoji zarezom.</p>
+  <form id="pform" class="row field"><input id="pin" placeholder="npr. sol, ulje, šećer" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
+  <div class="chips">${(S.pantry || []).map((p, i) => `<button class="chip" data-a="pdel" data-id="${i}">${esc(p)} ✕</button>`).join('') || '<span class="muted">Još je prazno.</span>'}</div>`);
+}
+async function shareShop() {
+  const open = S.shop.filter(i => !i.done); if (!open.length) { toast('Lista je prazna'); return; }
+  const txt = AISLES.map(([k, e, n]) => { const it = open.filter(i => (i.aisle || 'other') === k); return it.length ? `${e} ${n}\n` + it.map(i => '• ' + shopText(i)).join('\n') : ''; }).filter(Boolean).join('\n\n');
+  if (navigator.share) { try { await navigator.share({title:'Kupovina', text:txt}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast('Lista kopirana'); } catch { prompt('Kopiraj listu:', txt); }
+}
+function randSheet() {
+  const q = ui.filter; let pool = S.recipes.filter(r => q === 'all' || (q === 'fav' ? r.fav : (r.tags || []).includes(q)));
+  if (!pool.length) { toast('Nema recepata za prijedlog'); return; }
+  if (pool.length > 1 && ui.lastRand) pool = pool.filter(r => r.id !== ui.lastRand);
+  const r = pool[Math.floor(Math.random() * pool.length)]; ui.lastRand = r.id;
+  modal(`<h3>Šta da kuham? 🎲</h3><div class="hero" ${img(r.img)}>${r.img ? '' : '🍽️'}</div><h2>${esc(r.title)}</h2>
+  <div class="chips">${r.time ? `<span class="chip">${esc(r.time)} min</span>` : ''}${r.rating ? `<span class="chip">★ ${r.rating}</span>` : ''}${(r.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+  <button class="btn" data-a="ropen" data-id="${r.id}">Otvori recept</button><button class="btn s" data-a="rand">Drugi prijedlog</button>`);
+}
+function weekEntries(off) {
+  const st = weekStart(off);
+  return [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(st); d.setDate(d.getDate() + i); const day = S.plan[dkey(d)] || {}, o = {};
+    SLOTS.forEach(([s]) => { const e = planEntry(day[s]); if (e && recipe(e.id)) o[s] = {id:e.id, f:e.f}; }); return o; });
+}
+function applyDays(days, over) {
+  const st = weekStart(ui.week); let n = 0;
+  days.forEach((o, i) => { const d = new Date(st); d.setDate(d.getDate() + i); const k = dkey(d);
+    Object.keys(o).forEach(s => { if (!recipe(o[s].id)) return; const day = (S.plan[k] = S.plan[k] || {}); if (over || !planEntry(day[s])) { day[s] = {...o[s]}; n++; } }); });
+  save(); return n;
+}
+function tplSheet() {
+  modal(`<h3>📋 Predlošci sedmice</h3>` + ((S.templates || []).map(t => `<div class="item"><button class="sp" style="text-align:left" data-a="tplapply" data-id="${t.id}">${esc(t.name)}</button><button class="link d" data-a="tpldel" data-id="${t.id}">✕</button></div>`).join('') || '<p class="muted" style="margin-bottom:8px">Još nema predložaka.</p>') +
+    `<p class="muted" style="font-size:12px;margin:8px 0">Dodir na predložak ga primjenjuje na sedmicu koju gledaš.</p><button class="btn" data-a="tplsave">＋ Spremi ovu sedmicu kao predložak</button>`);
 }
 
 /* ---------- događaji ---------- */
@@ -494,7 +566,8 @@ document.addEventListener('click', async e => {
     case 'treset': initTg(recipe(ui.id)); render(); break;
     case 'addshop': {
       const r = recipe(id), f = factor(r), items = lines(r).map((raw, i) => ({raw, i})).filter(x => !isHead(x.raw) && ui.sel.has(x.i)).map(x => ({p:parseLine(x.raw), f}));
-      const n = addToShop(items, r.title); render(); toast(n ? `Dodano u kupovinu: ${n}` : 'Ništa nije odabrano'); break; }
+      const n = addToShop(items, r.title), sk = addToShop.skip; render();
+      toast(n ? `Dodano u kupovinu: ${n}` + (sk ? ` (preskočeno, imaš u špajzu: ${sk})` : '') : (sk ? 'Sve što si odabrao/la već imaš u špajzu' : 'Ništa nije odabrano')); break; }
     case 'addmenu': modal(`<h3>Novi recept</h3><button class="btn" style="margin-top:0" data-a="new">✍️ Napiši svoj recept</button><button class="btn s" data-a="linkask">🔗 Uvezi s linka</button>`); break;
     case 'linkask': modal(`<h3>Uvezi s linka</h3><form id="linkform"><input id="linkin" type="url" inputmode="url" placeholder="https://…" autocomplete="off"><button class="btn">Uvezi</button></form><p class="muted" style="font-size:12px;line-height:1.45">Radi s većinom sajtova s receptima. Link se šalje besplatnom posredničkoj usluzi (allorigins.win) koja dohvati stranicu. Nakon uvoza možeš sve urediti.</p>`); break;
     case 'new': closeModal(); ui.draft = newDraft(); go('edit'); break;
@@ -537,7 +610,8 @@ document.addEventListener('click', async e => {
       for (let i = 0; i < 7; i++) { const d = new Date(st); d.setDate(d.getDate() + i);
         Object.values(S.plan[dkey(d)] || {}).forEach(v => { const e = planEntry(v), r = e && recipe(e.id); if (r) { names.add(r.title); lines(r).filter(x => !isHead(x)).forEach(x => items.push({p:parseLine(x), f:e.f, from:r.title})); } }); }
       if (!items.length) { toast('Plan ove sedmice je prazan'); break; }
-      items.forEach(x => addToShop([x], x.from)); render(); toast(`Dodano u kupovinu: ${items.length}`); break; }
+      let added = 0, skipped = 0; items.forEach(x => { added += addToShop([x], x.from); skipped += addToShop.skip; });
+      render(); toast(`Dodano: ${added}` + (skipped ? `, preskočeno (špajz): ${skipped}` : '')); break; }
     case 'cat': ui.cat = id; render(); break;
     case 'dopen': {
       ui.dm = null; go('dmeal');
@@ -550,13 +624,29 @@ document.addEventListener('click', async e => {
       break; }
     case 'dsave': {
       const m = ui.dm; toast('Spremam…'); const im = await localize(m.img);
-      S.recipes.unshift({...newDraft(), id:uid(), mid:m.id, title:m.title, img:im, ingredients:m.ingredients, steps:m.steps, src:'TheMealDB', tags:[m.cat]});
+      S.recipes.unshift({...newDraft(), id:uid(), mid:m.id, title:m.title, img:im, ingredients:m.ingredients, steps:m.steps, src:'TheMealDB', tags:[m.cat], ...(m.rec || {})});
       save(); render(); toast('Spremljeno u tvoje recepte'); break; }
     case 'timer': startTimer(+t.dataset.min, t.dataset.l); break;
     case 'tx': ui.timers = ui.timers.filter(x => x.id !== id); drawTimers(); break;
     case 'wake': if (ui.wakeOn) { ui.wakeOn = false; try { ui.wake && ui.wake.release(); } catch {} ui.wake = null; } else { ui.wakeOn = true; await wakeReq(); if (!ui.wakeOn) toast('Ovo nije podržano na ovom telefonu'); } render(); break;
     case 'settings': settingsSheet(); break;
     case 'export': exportData(); break;
+    case 'popen': { const m = POPULAR[+id]; ui.dm = {id:'pop:' + id, title:m.title, img:m.img, cat:m.cat, area:m.area, ingredients:m.ingredients, steps:m.steps, rec:m.rec}; go('dmeal'); break; }
+    case 'rate': { const r = recipe(ui.id); r.rating = r.rating === +id ? 0 : +id; save(); render(); break; }
+    case 'cooked': { const r = recipe(id); (r.cooked = r.cooked || []).push(dkey(new Date())); save(); render(); toast('Zabilježeno'); break; }
+    case 'print': window.print(); break;
+    case 'rand': randSheet(); break;
+    case 'ropen': closeModal(); go('recipe', id); break;
+    case 'pantry': pantrySheet(); break;
+    case 'pdel': S.pantry.splice(+id, 1); save(); pantrySheet(); break;
+    case 'shareshop': shareShop(); break;
+    case 'copyweek': { const n = applyDays(weekEntries(ui.week - 1), false); render(); toast(n ? `Kopirano: ${n}` : 'Prošla sedmica je prazna ili je ova već popunjena'); break; }
+    case 'tpl': tplSheet(); break;
+    case 'tplsave': { const n = (prompt('Naziv predloška:') || '').trim(); if (n) { S.templates.push({id:uid(), name:n, days:weekEntries(ui.week)}); save(); tplSheet(); } break; }
+    case 'tplapply': { const tp = S.templates.find(x => x.id === id); const n = applyDays(tp.days, true); closeModal(); render(); toast(`Primijenjeno: ${n}`); break; }
+    case 'tpldel': S.templates = S.templates.filter(x => x.id !== id); save(); tplSheet(); break;
+    case 'theme': S.prefs.theme = id; save(); settingsSheet(); render(); break;
+    case 'fs': S.prefs.fs = id; save(); settingsSheet(); render(); break;
     case 'sysql': try { await navigator.clipboard.writeText(SY_SQL); toast('SQL kopiran'); } catch { prompt('Kopiraj SQL:', SY_SQL); } break;
     case 'syon': {
       const url = $('#sy-url').value.trim().replace(/\/+$/, ''), key = $('#sy-key').value.trim(), code = $('#sy-code').value.trim();
@@ -575,7 +665,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const id = e.target.id;
-  if (id === 'shopform') { const v = $('#shopin').value.trim(); if (!v) return; addToShop([{p:parseLine(v), f:1}], ''); render(); $('#shopin').focus(); }
+  if (id === 'shopform') { const v = $('#shopin').value.trim(); if (!v) return; addToShop([{p:parseLine(v), f:1}], '', true); render(); $('#shopin').focus(); }
+  if (id === 'pform') {
+    const add = $('#pin').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    add.forEach(x => { if (!S.pantry.includes(x)) S.pantry.push(x); }); save(); pantrySheet(); if (!ui.view || ui.view === 'recipe') render(); }
   if (id === 'imgform') { $('#imgres').innerHTML = '<div class="spin">Tražim…</div>'; runImgSearch($('#imgq').value); }
   if (id === 'linkform') {
     const u = $('#linkin').value.trim(); if (!/^https?:\/\//i.test(u)) { toast('Upiši cijeli link (https://…)'); return; }
@@ -585,6 +678,7 @@ document.addEventListener('submit', async e => {
   }
 });
 document.addEventListener('change', async e => {
+  if (e.target.id === 'note') { const r = recipe(ui.id); if (r) { r.note = e.target.value; save(); } }
   if (e.target.id === 'file' && e.target.files[0]) {
     readForm(); try { ui.draft.img = await resizeBlob(e.target.files[0]); render(); } catch { toast('Slika se ne može učitati'); }
   }
