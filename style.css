@@ -86,6 +86,10 @@ h2{font-size:24px;letter-spacing:-.02em;line-height:1.2;margin:14px 0 8px}
 .stars button{color:var(--line);padding:2px}
 .stars button.on{color:#f5a623}
 .pill{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--raised);color:var(--muted);margin-left:6px;white-space:nowrap}
+.warnbox{display:block;width:100%;text-align:left;background:rgba(245,166,35,.16);color:#c98200;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;line-height:1.35}
+.pill.warn{background:rgba(245,166,35,.2);color:#c98200}
+.pill.bad{background:rgba(217,48,37,.15);color:var(--danger)}
+.item .pill{margin-left:auto}
 .spin{text-align:center;color:var(--muted);padding:30px}
 .ghost{display:flex;gap:8px;margin:8px 0}
 .ghost .btn{margin:0;font-size:14px;padding:12px 6px}
