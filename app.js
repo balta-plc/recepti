@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2, 9);
 const DAYS = ['Ponedjeljak','Utorak','Srijeda','Četvrtak','Petak','Subota','Nedjelja'];
 const SLOTS = [['b','Doručak'],['l','Ručak'],['d','Večera']];
-const CATS = [['POP','⭐ Popularno'],['Chicken','Piletina'],['Seafood','Riba'],['VEG','Vegetarijansko i vegansko'],['SALAD','Salate'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko']];
+const CATS = [['POP','⭐ Popularno'],['Chicken','Piletina'],['BEEF','Govedina i teletina'],['Seafood','Riba'],['VEG','Vegetarijansko i vegansko'],['SALAD','Salate'],['Side','Prilozi'],['Starter','Predjela'],['Dessert','Slatko']];
 const PRESET_TAGS = ['Doručak','Ručak','Večera','Slatko','Brzo','Proteini','Vegan'];
 const API = 'https://www.themealdb.com/api/json/v1/1/';
 /* preporučeni popularni recepti iz TheMealDB (provjereno: bez govedine i teletine) */
@@ -139,28 +139,36 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify({t:Date.now(), v})); } catch {} }
 };
 /* bez govedine i teletine u „Otkrij“ */
-const BV_RE = /beef|veal|brisket|oxtail|calf\b|pork|bacon|\bham\b|gammon|pancetta|prosciutto|chorizo|salami|lard\b|pepperoni|guanciale|sausage|hot dog|spare ?ribs?/i;
-// ugrađen spisak (recepti s govedinom/teletinom u TheMealDB), pa filter radi odmah i bez interneta; dopunjava se u pozadini
-const BLOCK_SEED = '52770,52780,52781,52783,52803,52804,52810,52812,52822,52824,52826,52827,52828,52832,52834,52840,52844,52847,52848,52873,52874,52875,52876,52878,52881,52885,52895,52896,52903,52904,52906,52913,52925,52926,52927,52930,52934,52935,52938,52939,52941,52943,52947,52948,52949,52950,52952,52954,52965,52979,52980,52981,52982,52987,52992,52994,52995,52996,52997,52998,52999,53000,53006,53013,53017,53018,53021,53029,53031,53032,53034,53035,53036,53037,53042,53044,53052,53053,53055,53056,53057,53058,53060,53063,53068,53069,53070,53071,53073,53081,53086,53095,53096,53098,53099,53102,53106,53109,53112,53124,53125,53126,53133,53134,53135,53136,53140,53141,53143,53145,53146,53149,53151,53152,53154,53156,53157,53159,53161,53166,53167,53168,53176,53177,53179,53181,53183,53184,53185,53188,53190,53193,53197,53199,53203,53211,53217,53227,53229,53235,53237,53238,53242,53251,53281,53294,53299,53300,53301,53302,53306,53311,53315,53317,53318,53319,53326,53328,53329,53330,53332,53334,53335,53336,53343,53350,53359,53361,53366,53368,53370,53373,53388,53389,53412,53416,53418,53421,53427,53432,53443,53444,53446,53447,53455,53457,53463,53464,53467,53468,53469,53470,53482,53488,53489,53496,53499,53502,53511,53514,53517,53518,53520,53526,53528,53533,53539,53545,53547,53549,53553,53554'.split(',');
+const BEEF_RE = /beef|veal|brisket|oxtail|calf/i;
+const PORK_RE = /pork|bacon|ham|gammon|pancetta|prosciutto|chorizo|salami|lard|pepperoni|guanciale|sausage|hot dog|spare ?ribs?/i;
+const showBeef = () => S.prefs.beef !== false, showPork = () => S.prefs.pork === true;
+const badText = t => (!showBeef() && BEEF_RE.test(t || '')) || (!showPork() && PORK_RE.test(t || ''));
+// ugrađeni spisakovi recepata iz TheMealDB (provjereno pregledom sastojaka), pa filter radi odmah i bez interneta; dopunjavaju se u pozadini
+const BEEF_SEED = '52770,52781,52803,52804,52810,52812,52824,52826,52827,52834,52844,52873,52874,52876,52878,52881,52903,52904,52927,52930,52935,52938,52941,52943,52947,52950,52952,52979,52992,52996,52997,52998,53000,53006,53013,53017,53018,53021,53029,53031,53042,53052,53053,53055,53056,53057,53058,53060,53063,53068,53069,53070,53071,53095,53096,53098,53099,53109,53112,53125,53126,53133,53134,53135,53140,53141,53146,53193,53199,53211,53217,53229,53238,53251,53281,53299,53300,53301,53311,53317,53319,53326,53328,53329,53332,53334,53335,53343,53350,53359,53366,53370,53412,53421,53443,53446,53447,53457,53463,53469,53470,53482,53488,53489,53511,53517,53520,53526,53533,53539,53545'.split(',');
+const PORK_SEED = '52780,52783,52803,52822,52826,52828,52832,52840,52844,52847,52848,52875,52878,52885,52895,52896,52904,52906,52913,52925,52926,52934,52939,52948,52949,52954,52965,52980,52981,52982,52987,52994,52995,52999,53018,53021,53032,53034,53035,53036,53037,53044,53055,53058,53063,53073,53081,53086,53102,53106,53124,53133,53136,53143,53145,53146,53149,53151,53152,53154,53156,53157,53159,53161,53166,53167,53168,53176,53177,53179,53181,53183,53184,53185,53188,53190,53197,53203,53227,53235,53237,53242,53294,53300,53301,53302,53306,53315,53317,53318,53319,53330,53336,53343,53361,53368,53373,53388,53389,53416,53418,53427,53432,53444,53455,53463,53464,53467,53468,53482,53496,53499,53502,53514,53518,53528,53547,53549,53553,53554'.split(',');
 async function refreshBlocked() {
-  const ids = new Set();
-  try {
-    const names = (await getJSON(API + 'list.php?i=list', 1)).meals.map(m => m.strIngredient).filter(n => BV_RE.test(n) && !/tomato/i.test(n));
-    await Promise.all(names.map(async n => { try { ((await getJSON(API + 'filter.php?i=' + encodeURIComponent(n.replace(/ /g, '_')), 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {} }));
-    for (const c of ['Beef', 'Pork']) try { ((await getJSON(API + 'filter.php?c=' + c, 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {}
-  } catch {}
-  if (ids.size) { ids.forEach(i => ui.blocked.add(i)); try { localStorage.setItem('blk2', JSON.stringify({t:Date.now(), ids:[...ui.blocked]})); } catch {} }
+  const get = async (re, cat) => {
+    const ids = new Set();
+    try {
+      const names = (await getJSON(API + 'list.php?i=list', 1)).meals.map(m => m.strIngredient).filter(n => re.test(n) && !/tomato/i.test(n));
+      await Promise.all(names.map(async n => { try { ((await getJSON(API + 'filter.php?i=' + encodeURIComponent(n.replace(/ /g, '_')), 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {} }));
+      try { ((await getJSON(API + 'filter.php?c=' + cat, 1)).meals || []).forEach(m => ids.add(m.idMeal)); } catch {}
+    } catch {}
+    return ids;
+  };
+  const [b, p] = [await get(BEEF_RE, 'Beef'), await get(PORK_RE, 'Pork')];
+  if (b.size || p.size) { b.forEach(i => ui.bB.add(i)); p.forEach(i => ui.bP.add(i)); try { localStorage.setItem('blk3', JSON.stringify({t:Date.now(), b:[...ui.bB], p:[...ui.bP]})); } catch {} }
 }
 async function ensureBlocked() {
-  if (ui.blocked) return ui.blocked;
-  ui.blocked = new Set(BLOCK_SEED);
+  if (ui.bB) return;
+  ui.bB = new Set(BEEF_SEED); ui.bP = new Set(PORK_SEED);
   let fresh = false;
-  try { const c = JSON.parse(localStorage.getItem('blk2') || 'null'); if (c && c.ids && c.ids.length) { c.ids.forEach(i => ui.blocked.add(i)); fresh = Date.now() - c.t < 6048e5; } } catch {}
+  try { const c = JSON.parse(localStorage.getItem('blk3') || 'null'); if (c) { (c.b || []).forEach(i => ui.bB.add(i)); (c.p || []).forEach(i => ui.bP.add(i)); fresh = Date.now() - c.t < 6048e5; } } catch {}
   if (!fresh) refreshBlocked();
-  return ui.blocked;
 }
-const okMeal = (id, title) => !(ui.blocked && ui.blocked.has(id)) && !BV_RE.test(title || '');
-const hasBV = names => names.some(n => BV_RE.test(n) && !/tomato/i.test(n));
+const okMeal = (id, title) => !(!showBeef() && ui.bB && ui.bB.has(id)) && !(!showPork() && ui.bP && ui.bP.has(id)) && !(ui.hide && ui.hide.has(id)) && !badText(title);
+const hasBV = names => names.some(n => badText(n) && !/tomato/i.test(n));
+const filterNote = () => { const x = [!showBeef() && 'govedine i teletine', !showPork() && 'svinjetine']; const e = x.filter(Boolean); return e.length ? 'bez ' + e.join(' i ') : 'svi recepti'; };
 const planEntry = v => !v ? null : typeof v === 'string' ? {id:v, f:1} : v;
 const dec = s => { const t = document.createElement('textarea'); t.innerHTML = String(s ?? ''); return t.value.replace(/<[^>]+>/g, '').trim(); };
 
@@ -394,15 +402,15 @@ function vPlan() {
 }
 function vDiscover() {
   return `<h1>Otkrij</h1>
-  <div class="scrollx">${CATS.map(([k, n]) => `<button class="chip ${ui.cat===k?'on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
+  <div class="scrollx">${CATS.filter(c => c[0] !== 'BEEF' || showBeef()).map(([k, n]) => `<button class="chip ${ui.cat===k?'on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
   <div id="dgrid"><div class="spin">Učitavam…</div></div>
   <p class="muted" style="font-size:12px;margin-top:18px">Izvor: TheMealDB (besplatna baza recepata, na engleskom).</p>`;
 }
 const uniq = arr => { const s = new Set(); return arr.filter(m => m && !s.has(m.idMeal) && s.add(m.idMeal)); };
 const mealNames = m => { const n = []; for (let i = 1; i <= 20; i++) { const x = (m['strIngredient' + i] || '').trim(); if (x) n.push(x); } return n; };
 async function loadCat(cat) {
-  if (cat === 'VEG' || cat === 'SALAD') {
-    const reqs = cat === 'VEG' ? ['filter.php?c=Vegetarian', 'filter.php?c=Vegan'] : ['search.php?s=salad', 'search.php?s=slaw'];
+  if (cat === 'VEG' || cat === 'SALAD' || cat === 'BEEF') {
+    const reqs = cat === 'VEG' ? ['filter.php?c=Vegetarian', 'filter.php?c=Vegan'] : cat === 'BEEF' ? ['filter.php?c=Beef', 'filter.php?i=Veal'] : ['search.php?s=salad', 'search.php?s=slaw'];
     const res = await Promise.all(reqs.map(q => getJSON(API + q).then(x => x.meals || []).catch(() => null)));
     if (res.every(x => x === null)) throw new Error('mreža nije dostupna');
     let list = uniq([].concat(...res.map(x => x || [])));
@@ -571,6 +579,8 @@ async function settingsSheet() {
   <div class="sec">Izgled</div>
   <div class="chips">${[['auto','Automatski'],['light','Svijetla'],['dark','Tamna']].map(([k, n]) => `<button class="chip ${(S.prefs.theme || 'auto') === k ? 'on' : ''}" data-a="theme" data-id="${k}">${n}</button>`).join('')}</div>
   <div class="chips">${[['m','Normalan tekst'],['l','Veći'],['xl','Najveći']].map(([k, n]) => `<button class="chip ${(S.prefs.fs || 'm') === k ? 'on' : ''}" data-a="fs" data-id="${k}">${n}</button>`).join('')}</div>
+  <div class="sec">Meso u „Otkrij“</div>
+  <div class="chips"><button class="chip ${showBeef() ? 'on' : ''}" data-a="tgl" data-id="beef">Govedina i teletina: ${showBeef() ? 'prikaži' : 'sakrij'}</button><button class="chip ${showPork() ? 'on' : ''}" data-a="tgl" data-id="pork">Svinjetina: ${showPork() ? 'prikaži' : 'sakrij'}</button></div>
   <div class="sec">Sinhronizacija između uređaja (nije obavezno)</div>` + (syOn()
     ? `<p class="muted" id="systatus" style="font-size:13px;margin-bottom:8px">${SY.at ? 'Zadnje: ' + new Date(SY.at).toLocaleString('bs') : ''}</p>
        <div class="field"><label>Tvoj kod (upiši ga na drugom uređaju)</label><input readonly value="${esc(SY.code)}" onfocus="this.select()"></div>
@@ -720,7 +730,7 @@ function vCook() {
   ${nothing ? `<div class="empty">Dodaj namirnice u Zalihe ili upiši ovdje šta imaš.</div>` : !res.length ? `<div class="empty">Nijedan od tvojih recepata ne koristi te namirnice.</div>` :
   res.map(x => `<div class="item" style="display:block"><div class="row"><div class="sp"><b>${esc(x.r.title)}</b><div class="muted" style="font-size:12px">Imaš ${x.ok} od ${x.total} sastojaka${x.exp ? ' · koristi namirnice koje ističu' : ''}</div></div><button class="link" data-a="ropen" data-id="${x.r.id}">Otvori</button></div>
     ${x.missing.length ? `<div class="chips">${x.missing.slice(0, 6).map(p => `<span class="chip">${esc(p.name)}</span>`).join('')}${x.missing.length > 6 ? '<span class="chip">…</span>' : ''}</div><button class="btn s" style="padding:10px;font-size:14px" data-a="cookmiss" data-id="${x.r.id}">＋ Dodaj nedostajuće u kupovinu</button>` : `<div class="chips"><span class="chip">✓ Imaš sve</span></div>`}</div>`).join('')}
-  ${nothing ? '' : `<div class="sec">Iz „Otkrij“ (bez govedine, teletine i svinjetine)</div><div id="cookdisc"><div class="spin">Tražim prijedloge…</div></div>`}`;
+  ${nothing ? '' : `<div class="sec">Iz „Otkrij“ (${filterNote()})</div><div id="cookdisc"><div class="spin">Tražim prijedloge…</div></div>`}`;
 }
 
 /* ---------- „šta mogu skuhati“ i iz Otkrij (engleski nazivi) ---------- */
@@ -763,7 +773,7 @@ async function fillCookDisc() {
     const have = new Map(); stockEN.forEach(([w, ex]) => stemsEN(w).forEach(s => have.set(s, ex || have.get(s) || false)));
     const res = meals.map(m => {
       const names = []; for (let i = 1; i <= 20; i++) { const n = (m['strIngredient' + i] || '').trim(); if (n) names.push(n); }
-      if (hasBV(names) || BV_RE.test(m.strMeal)) return null;
+      if (hasBV(names) || badText(m.strMeal)) return null;
       let ok = 0, real = 0, exp = 0; const missing = [];
       names.forEach(n => { const st = stemsEN(n), hit = st.find(s => have.has(s)); if (hit) { ok++; real++; if (have.get(hit)) exp++; } else if (st.some(s => pantryEN.has(s))) ok++; else missing.push(n); });
       return {m, total:names.length, ok, real, exp, missing};
@@ -866,7 +876,7 @@ document.addEventListener('click', async e => {
       try {
         const m = (cache['m:' + id] = cache['m:' + id] || (await getJSON(API + 'lookup.php?i=' + id)).meals[0]);
         const ing = []; for (let i = 1; i <= 20; i++) { const n = (m['strIngredient' + i] || '').trim(); if (n) ing.push(((m['strMeasure' + i] || '').trim() + ' ' + n).trim()); }
-        if (hasBV(ing) || BV_RE.test(m.strMeal)) { (ui.blocked = ui.blocked || new Set()).add(m.idMeal); toast('Ovaj recept sadrži govedinu, teletinu ili svinjetinu, pa je sakriven'); ui.view = null; ui.dm = null; render(); break; }
+        if (hasBV(ing) || badText(m.strMeal)) { (ui.hide = ui.hide || new Set()).add(m.idMeal); toast('Ovaj recept sadrži meso koje si isključio, pa je sakriven'); ui.view = null; ui.dm = null; render(); break; }
         ui.dm = {id:m.idMeal, title:m.strMeal, img:m.strMealThumb, cat:m.strCategory, area:m.strArea, ingredients:ing.join('\n'), steps:(m.strInstructions || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).join('\n')};
         if (ui.view === 'dmeal') render();
       } catch { toast('Ne mogu učitati recept'); ui.view = null; render(); }
@@ -894,6 +904,7 @@ document.addEventListener('click', async e => {
     case 'tplsave': { const n = (prompt('Naziv predloška:') || '').trim(); if (n) { S.templates.push({id:uid(), name:n, days:weekEntries(ui.week)}); save(); tplSheet(); } break; }
     case 'tplapply': { const tp = S.templates.find(x => x.id === id); const n = applyDays(tp.days, true); closeModal(); render(); toast(`Primijenjeno: ${n}`); break; }
     case 'tpldel': S.templates = S.templates.filter(x => x.id !== id); save(); tplSheet(); break;
+    case 'tgl': if (id === 'beef') S.prefs.beef = !showBeef(); else S.prefs.pork = !showPork(); ui.hide = null; if (ui.cat === 'BEEF' && !showBeef()) ui.cat = 'POP'; save(); settingsSheet(); render(); break;
     case 'theme': S.prefs.theme = id; save(); settingsSheet(); render(); break;
     case 'fs': S.prefs.fs = id; save(); settingsSheet(); render(); break;
     case 'translate': {
