@@ -39,13 +39,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 let SY = {}, syT;
 const syOn = () => !!(SY.url && SY.key && SY.code);
 const syH = () => ({apikey:SY.key, Authorization:'Bearer ' + SY.key, 'Content-Type':'application/json'});
-const SY_SQL = `create table if not exists sync (
+const SY_SQL = `create table if not exists public.sync (
   id text primary key,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
-alter table sync enable row level security;
-create policy "app" on sync for all to anon using (true) with check (true);`;
+alter table public.sync enable row level security;
+create policy app_all on public.sync for all to anon using (true) with check (true);
+grant select, insert, update on public.sync to anon;`;
 async function syPull() {
   const r = await fetch(`${SY.url}/rest/v1/sync?id=eq.${encodeURIComponent(SY.code)}&select=data,updated_at`, {headers:syH()});
   if (!r.ok) throw new Error(r.status); return (await r.json())[0] || null;
