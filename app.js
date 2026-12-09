@@ -31,9 +31,56 @@ const DB = {
 };
 let S = {recipes:[], shop:[], plan:{}};
 let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(flush, 120); }
-function flush() { clearTimeout(saveT); return DB.set('state', JSON.parse(JSON.stringify(S))).catch(() => toast('Spremanje nije uspjelo')); }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else if (ui.wakeOn && !ui.wake) wakeReq(); });
+function save() { if (syOn()) { SY.dirty = true; DB.set('sync', SY).catch(() => {}); } clearTimeout(saveT); saveT = setTimeout(flush, 120); }
+function flush() { clearTimeout(saveT); return DB.set('state', JSON.parse(JSON.stringify(S))).then(() => { if (syOn() && SY.dirty) syncSoon(); }).catch(() => toast('Spremanje nije uspjelo')); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { if (ui.wakeOn && !ui.wake) wakeReq(); syncNow(); } });
+
+/* ---------- sinhronizacija (Supabase, nije obavezno) ---------- */
+let SY = {}, syT;
+const syOn = () => !!(SY.url && SY.key && SY.code);
+const syH = () => ({apikey:SY.key, Authorization:'Bearer ' + SY.key, 'Content-Type':'application/json'});
+const SY_SQL = `create table if not exists sync (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table sync enable row level security;
+create policy "app" on sync for all to anon using (true) with check (true);`;
+async function syPull() {
+  const r = await fetch(`${SY.url}/rest/v1/sync?id=eq.${encodeURIComponent(SY.code)}&select=data,updated_at`, {headers:syH()});
+  if (!r.ok) throw new Error(r.status); return (await r.json())[0] || null;
+}
+async function syPush() {
+  const t = new Date().toISOString();
+  const r = await fetch(`${SY.url}/rest/v1/sync?on_conflict=id`, {method:'POST', headers:{...syH(), Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify({id:SY.code, data:S, updated_at:t})});
+  if (!r.ok) throw new Error(r.status);
+  SY.last = t; SY.dirty = false; await DB.set('sync', SY);
+}
+function syncSoon() { clearTimeout(syT); syT = setTimeout(() => syncNow(), 4000); }
+function syStatus(t) { const el = $('#systatus'); if (el) el.textContent = t; }
+async function syncNow() {
+  if (!syOn() || ui.syncing || ui.view === 'edit') return;
+  ui.syncing = true; syStatus('Sinhroniziram…');
+  try {
+    const rem = await syPull();
+    if (!rem) await syPush();
+    else {
+      const changed = Date.parse(rem.updated_at) !== (SY.last ? Date.parse(SY.last) : -1);
+      const empty = !S.recipes.length && !S.shop.length;
+      if (!changed) { if (SY.dirty) await syPush(); }
+      else if (!SY.dirty || empty) {
+        S = normalize(rem.data); SY.last = rem.updated_at; SY.dirty = false;
+        await DB.set('state', S); await DB.set('sync', SY); render();
+      } else { ui.syncing = false; syConflict(); return; }
+    }
+    SY.at = Date.now(); await DB.set('sync', SY); syStatus('Sinhronizirano ' + new Date().toLocaleTimeString('bs', {hour:'2-digit', minute:'2-digit'}));
+  } catch { syStatus('Sinhronizacija nije uspjela (provjeri internet i podatke)'); }
+  ui.syncing = false;
+}
+function syConflict() {
+  modal(`<h3>Podaci se razlikuju</h3><p class="muted" style="font-size:14px;line-height:1.45;margin-bottom:12px">Na drugom uređaju (ili u oblaku) ima drugačijih podataka nego na ovom telefonu. Koje želiš zadržati?</p>
+  <button class="btn" style="margin-top:0" data-a="symine">Zadrži ovaj telefon</button><button class="btn s" data-a="sytheirs">Uzmi iz oblaka</button>`);
+}
 function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const o = {recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {}};
@@ -416,7 +463,17 @@ async function exportData() {
 async function settingsSheet() {
   modal(`<h3>Postavke</h3><button class="btn s" style="margin-top:0" data-a="export">⬆︎ Spremi sigurnosnu kopiju</button>
   <label class="btn s">⬇︎ Vrati iz kopije<input id="impfile" type="file" accept=".json,application/json" hidden></label>
-  <p class="muted" style="font-size:13px;line-height:1.45;margin-top:10px">Podaci su samo na ovom telefonu. Povremeno spremi kopiju (npr. u iCloud Drive), da ih ne izgubiš ako promijeniš telefon.</p><p class="muted" id="stor" style="font-size:12px;margin-top:8px"></p>`);
+  <p class="muted" style="font-size:13px;line-height:1.45;margin-top:10px">Bez sinhronizacije su podaci samo na ovom telefonu. Povremeno spremi kopiju (npr. u iCloud Drive).</p><p class="muted" id="stor" style="font-size:12px;margin-top:8px"></p>
+  <div class="sec">Sinhronizacija između uređaja (nije obavezno)</div>` + (syOn()
+    ? `<p class="muted" id="systatus" style="font-size:13px;margin-bottom:8px">${SY.at ? 'Zadnje: ' + new Date(SY.at).toLocaleString('bs') : ''}</p>
+       <div class="field"><label>Tvoj kod (upiši ga na drugom uređaju)</label><input readonly value="${esc(SY.code)}" onfocus="this.select()"></div>
+       <button class="btn s" data-a="synow">↻ Sinhroniziraj sada</button><button class="link d" data-a="syoff">Isključi sinhronizaciju</button>`
+    : `<p class="muted" style="font-size:13px;line-height:1.5;margin-bottom:10px">Besplatno preko Supabase: 1) napravi projekt na supabase.com, 2) u „SQL Editor“ zalijepi SQL ispod i klikni Run, 3) u Settings → API kopiraj „Project URL“ i „anon public“ ključ i upiši ih ovdje. Na drugom uređaju upiši isti URL, ključ i kod.</p>
+       <button class="btn s" style="margin-top:0" data-a="sysql">Kopiraj SQL</button>
+       <div class="field"><label>Project URL</label><input id="sy-url" inputmode="url" placeholder="https://xxxx.supabase.co"></div>
+       <div class="field"><label>anon public ključ</label><input id="sy-key" placeholder="eyJ…"></div>
+       <div class="field"><label>Kod (ostavi ovaj ili upiši kod s drugog uređaja)</label><input id="sy-code" value="${(crypto.randomUUID ? crypto.randomUUID() : uid() + uid() + uid()).replace(/-/g, '')}"></div>
+       <button class="btn" data-a="syon">Uključi sinhronizaciju</button><p class="muted" id="systatus" style="font-size:12px"></p>`));
   try { const e = await navigator.storage.estimate(); const el = $('#stor'); if (el) el.textContent = `Zauzeto: ${(e.usage / 1048576).toFixed(1)} MB · ${S.recipes.length} recepata`; } catch {}
 }
 
@@ -499,6 +556,15 @@ document.addEventListener('click', async e => {
     case 'wake': if (ui.wakeOn) { ui.wakeOn = false; try { ui.wake && ui.wake.release(); } catch {} ui.wake = null; } else { ui.wakeOn = true; await wakeReq(); if (!ui.wakeOn) toast('Ovo nije podržano na ovom telefonu'); } render(); break;
     case 'settings': settingsSheet(); break;
     case 'export': exportData(); break;
+    case 'sysql': try { await navigator.clipboard.writeText(SY_SQL); toast('SQL kopiran'); } catch { prompt('Kopiraj SQL:', SY_SQL); } break;
+    case 'syon': {
+      const url = $('#sy-url').value.trim().replace(/\/+$/, ''), key = $('#sy-key').value.trim(), code = $('#sy-code').value.trim();
+      if (!/^https:\/\/.+/.test(url) || !key || code.length < 16) { syStatus('Upiši URL (https://…), ključ i kod (min. 16 znakova)'); break; }
+      SY = {url, key, code, dirty:true}; await DB.set('sync', SY); await syncNow(); if (syOn()) settingsSheet(); break; }
+    case 'synow': syncNow(); break;
+    case 'syoff': if (confirm('Isključiti sinhronizaciju? Podaci ostaju na ovom telefonu.')) { SY = {}; await DB.set('sync', SY); settingsSheet(); } break;
+    case 'symine': closeModal(); try { await syPush(); toast('Spremljeno u oblak'); } catch { toast('Nije uspjelo'); } break;
+    case 'sytheirs': closeModal(); try { const rem = await syPull(); S = normalize(rem.data); SY.last = rem.updated_at; SY.dirty = false; await DB.set('state', S); await DB.set('sync', SY); ui.view = null; render(true); toast('Uzeto iz oblaka'); } catch { toast('Nije uspjelo'); } break;
   }
 });
 document.addEventListener('input', e => {
@@ -537,7 +603,9 @@ document.addEventListener('change', async e => {
   try { s = await DB.get('state'); } catch {}
   if (!s) { try { const o = JSON.parse(localStorage.getItem('rcp') || 'null'); if (o) { s = o; } } catch {} }
   S = normalize(s);
+  try { SY = (await DB.get('sync')) || {}; } catch {}
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
   render();
+  syncNow();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
