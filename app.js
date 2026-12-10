@@ -97,6 +97,7 @@ function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const o = {stock:Array.isArray(s.stock) ? s.stock : [], recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {},
     tr:s.tr && typeof s.tr === 'object' ? s.tr : {}, pantry:Array.isArray(s.pantry) ? s.pantry : [], templates:Array.isArray(s.templates) ? s.templates : [], prefs:s.prefs && typeof s.prefs === 'object' ? s.prefs : {}};
+  if (o.pantry.length) { o.pantry.forEach(n => o.stock.push({id:uid(), name:n, exp:'', added:''})); o.pantry = []; } // bivši špajz ide u zalihe
   o.shop = o.shop.map(i => {
     if (i.name !== undefined) return i;
     const p = parseLine(i.text || ''); const b = p.qty != null ? toBase(p, 1) : null;
@@ -212,11 +213,10 @@ function lineText(p, f) {
 function shopText(i) { if (i.qty == null) return i.name; const [q, u] = showQty(i.qty, i.unit); return [fmt(q), u, i.name].filter(Boolean).join(' '); }
 
 /* ---------- kupovina ---------- */
-function addToShop(items, from, force) {
-  let n = 0; addToShop.skip = 0;
+function addToShop(items, from) {
+  let n = 0;
   items.forEach(({p, f}) => {
     const key = p.name.toLowerCase();
-    if (!force && inPantry(p.name)) { addToShop.skip++; return; }
     if (p.qty == null) {
       const ex = S.shop.find(i => !i.done && i.qty == null && i.name.toLowerCase() === key);
       if (ex) { if (from && !ex.from.includes(from)) ex.from.push(from); }
@@ -256,7 +256,7 @@ function vRecipes() {
   const tags = allTags();
   return `<div class="top"><h1 style="margin:0">Recepti</h1><div><button class="link" data-a="rand" aria-label="Šta da kuham?" style="font-size:20px">🎲</button> <button class="link" data-a="settings" aria-label="Postavke">⋯</button></div></div>
   ${expiring().length ? `<button class="warnbox" data-a="cooksoon">⏰ Uskoro ističe: ${expiring().slice(0, 3).map(i => esc(i.name)).join(', ')}${expiring().length > 3 ? '…' : ''} · Šta skuhati →</button>` : ''}
-  <div class="field"><input id="q" type="search" placeholder="Pretraži recepte" value="${esc(ui.q)}"></div>
+  <div class="field"><input id="q" type="search" aria-label="Pretraži recepte" placeholder="Pretraži recepte" value="${esc(ui.q)}"></div>
   <div class="scrollx"><button class="chip ${ui.filter==='all'?'on':''}" data-a="flt" data-id="all">Sve</button><button class="chip ${ui.filter==='fav'?'on':''}" data-a="flt" data-id="fav">♥ Favoriti</button>${tags.map(t => `<button class="chip ${ui.filter===t?'on':''}" data-a="flt" data-id="${esc(t)}">${esc(t)}</button>`).join('')}</div>
   <div id="rgrid">${recipeGrid()}</div>
   <button class="fab" data-a="addmenu" aria-label="Dodaj recept">+</button>`;
@@ -294,7 +294,7 @@ function facText(r) {
 function ingHTML(r) {
   const f = factor(r), ls = lines(r);
   const body = ls.map((raw, i) => isHead(raw) ? `<div class="sec">${esc(headText(raw))}</div>` :
-    `<button class="item" data-a="tsel" data-id="${i}"><span class="cb ${ui.sel.has(i)?'on':''}">${ui.sel.has(i)?'✓':''}</span><span class="tx">${esc(lineText(parseLine(raw), f))}</span>${inPantry(parseLine(raw).name) ? '<span class="pill">špajz</span>' : ''}</button>`).join('');
+    `<button class="item" data-a="tsel" data-id="${i}" aria-pressed="${ui.sel.has(i)}"><span class="cb ${ui.sel.has(i)?'on':''}">${ui.sel.has(i)?'✓':''}</span><span class="tx">${esc(lineText(parseLine(raw), f))}</span>${inStock(parseLine(raw).name) ? '<span class="pill ok">imaš</span>' : ''}</button>`).join('');
   const n = ls.filter((raw, i) => !isHead(raw) && ui.sel.has(i)).length;
   return (body || '<p class="muted">Nema sastojaka.</p>') + `<button class="btn" data-a="addshop" data-id="${r.id}" ${n ? '' : 'disabled'}>＋ Dodaj u kupovinu (${n})</button>`;
 }
@@ -324,7 +324,7 @@ function vRecipe() {
   ${r.steps ? `<div class="sec">Priprema</div>${'wakeLock' in navigator ? `<button class="btn s" style="margin-top:0" data-a="wake">${ui.wakeOn ? '☀️ Ekran ostaje upaljen (isključi)' : '☀️ Ne gasi ekran dok kuham'}</button>` : ''}<div>${stepsHTML(r)}</div>` : ''}
   <div class="sec">Moje iskustvo</div>
   <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(r.rating || 0) >= n ? 'on' : ''}" data-a="rate" data-id="${n}" aria-label="Ocjena ${n}">★</button>`).join('')}</div>
-  <div class="field" style="margin-top:10px"><textarea id="note" style="min-height:70px" placeholder="Bilješka (npr. manje soli, duže peći…)">${esc(r.note || '')}</textarea></div>
+  <div class="field" style="margin-top:10px"><textarea id="note" aria-label="Bilješka" style="min-height:70px" placeholder="Bilješka (npr. manje soli, duže peći…)">${esc(r.note || '')}</textarea></div>
   <button class="btn s" data-a="cooked" data-id="${r.id}">✔ Označi kao skuhano danas</button>
   <p class="muted" style="font-size:13px">${cookedText(r)}</p>
   <button class="btn s" data-a="print">🖨 Štampaj recept</button>
@@ -372,13 +372,14 @@ function readForm() {
 }
 function vShop() {
   const open = S.shop.filter(i => !i.done), done = S.shop.filter(i => i.done);
-  const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button><button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[5])[1]}</button></div>`;
+  const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}" aria-pressed="${i.done}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button>${i.done ? `<button class="ai" data-a="one2stock" data-id="${i.id}" aria-label="Prebaci u zalihe">📦</button>` : `<button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[5])[1]}</button>`}</div>`;
   const groups = AISLES.map(([k, e, n]) => [e, n, open.filter(i => (i.aisle || 'other') === k)]).filter(g => g[2].length);
-  return `<div class="top"><h1 style="margin:0">Kupovina</h1><div><button class="link" data-a="pantry">🏠 Špajz</button> <button class="link" data-a="shareshop">↗︎ Podijeli</button></div></div>
-  <form id="shopform" class="row field"><input id="shopin" placeholder="npr. 2 jaja ili mlijeko" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
+  return `<div class="top"><h1 style="margin:0">Kupovina</h1><button class="link" data-a="shareshop">↗︎ Podijeli</button></div>
+  <form id="shopform" class="row field"><input id="shopin" placeholder="npr. 2 jaja ili mlijeko" aria-label="Nova stavka" autocomplete="off"><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
+  ${done.length ? `<button class="btn" style="margin-top:0" data-a="shop2stock">📦 Prebaci kupljeno u zalihe (${done.length})</button>` : ''}
   ${groups.map(([e, n, it]) => `<div class="sec">${e} ${n}</div>${it.map(row).join('')}`).join('')}
   ${!S.shop.length ? `<div class="empty"><b>🛒</b>Lista je prazna.<br>Otvori recept i dodaj sastojke jednim dodirom.</div>` : ''}
-  ${done.length ? `<div class="sec">Kupljeno</div>${done.map(row).join('')}<button class="btn s" data-a="shop2stock">📦 Prebaci kupljeno u zalihe</button><button class="link d" data-a="cleardone">Obriši kupljeno</button>` : ''}`;
+  ${done.length ? `<div class="sec">Kupljeno · 📦 prebacuje u zalihe</div>${done.map(row).join('')}<button class="link d" data-a="cleardone">Obriši kupljeno</button>` : ''}`;
 }
 function vPlan() {
   const st = weekStart(ui.week), today = dkey(new Date());
@@ -391,7 +392,7 @@ function vPlan() {
       const e = planEntry((S.plan[k] || {})[s]), r = e && recipe(e.id);
       if (r && +r.nut?.kcal) kcal += +r.nut.kcal;
       return `<button class="slot" data-a="slot" data-k="${k}" data-s="${s}"><span class="lb">${lb}</span>` +
-        (r ? `<span class="th" ${img(r.img)}></span><span style="flex:1">${esc(r.title)}${Math.abs(e.f - 1) > .005 ? ` <small class="muted">×${(Math.round(e.f * 100) / 100).toString().replace('.', ',')}</small>` : ''}</span><span class="x" data-a="unslot" data-k="${k}" data-s="${s}">✕</span>` : `<span class="muted">＋</span>`) + `</button>`;
+        (r ? `<span class="th" ${img(r.img)}></span><span style="flex:1">${esc(r.title)}${Math.abs(e.f - 1) > .005 ? ` <small class="muted">×${(Math.round(e.f * 100) / 100).toString().replace('.', ',')}</small>` : ''}</span><span class="x" role="button" aria-label="Ukloni iz plana" data-a="unslot" data-k="${k}" data-s="${s}">✕</span>` : `<span class="muted">＋</span>`) + `</button>`;
     }).join('');
     days += `<div class="day ${k===today?'today':''}"><h3>${DAYS[i]} <small>${fmtD(d)}${kcal ? ' · ' + Math.round(kcal) + ' kcal' : ''}</small></h3>${slots}</div>`;
   }
@@ -402,7 +403,7 @@ function vPlan() {
 }
 function vDiscover() {
   return `<h1>Otkrij</h1>
-  <form id="dsearch" class="row field"><input id="dq" type="search" placeholder="Traži recepte (npr. ćevapi, piletina, pasta)" value="${esc(ui.dq || '')}" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">🔍</button></form>
+  <form id="dsearch" class="row field"><input id="dq" type="search" aria-label="Traži recepte" placeholder="Traži recepte (npr. ćevapi, piletina, pasta)" value="${esc(ui.dq || '')}" autocomplete="off"><button class="btn" aria-label="Traži" style="width:auto;margin:0;padding:12px 18px">🔍</button></form>
   <div class="scrollx">${CATS.filter(c => c[0] !== 'BEEF' || showBeef()).map(([k, n]) => `<button class="chip ${ui.cat===k?'on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
   <div id="dgrid"><div class="spin">Učitavam…</div></div>
   <p class="muted" style="font-size:12px;margin-top:18px">Izvori: vlastita zbirka balkanskih recepata (bosanski) te besplatne baze TheMealDB i DummyJSON (engleski, mogu se prevesti).</p>`;
@@ -496,7 +497,7 @@ function render(top) {
   applyPrefs();
   const v = ui.view || ui.tab;
   $('#main').innerHTML = VIEWS[v]();
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === ui.tab));
+  document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.id === ui.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const n = S.shop.filter(i => !i.done).length, bd = $('#badge');
   bd.textContent = n; bd.style.display = n ? 'flex' : 'none';
   $('#tabs').style.display = v === 'edit' ? 'none' : 'flex';
@@ -506,7 +507,7 @@ function render(top) {
 }
 function go(view, id) {
   ui.view = view; ui.id = id ?? null;
-  if (view === 'recipe') { const r = recipe(id); if (r) { initTg(r); ui.sel = new Set(lines(r).map((raw, i) => ({raw, i})).filter(x => !isHead(x.raw) && !inPantry(parseLine(x.raw).name)).map(x => x.i)); } }
+  if (view === 'recipe') { const r = recipe(id); if (r) { initTg(r); ui.sel = new Set(lines(r).map((raw, i) => ({raw, i})).filter(x => !isHead(x.raw)).map(x => x.i)); } }
   render(true);
 }
 
@@ -635,8 +636,19 @@ async function settingsSheet() {
   try { const e = await navigator.storage.estimate(); const el = $('#stor'); if (el) el.textContent = `Zauzeto: ${(e.usage / 1048576).toFixed(1)} MB · ${S.recipes.length} recepata`; } catch {}
 }
 
-/* ---------- špajz, predlošci, nasumični prijedlog, izgled ---------- */
-function inPantry(name) { const n = String(name).toLowerCase(); return (S.pantry || []).some(p => p && n.includes(p)); }
+/* ---------- zalihe (dodavanje), predlošci, nasumični prijedlog, izgled ---------- */
+const stockType = i => i.aisle || aisleOf(i.name);
+function stockQty(i) { if (i.q == null) return ''; const [q, u] = showQty(i.q, i.u); return [fmt(q), u].filter(Boolean).join(' '); }
+function stockAdd(name, q, u, exp, aisle) {
+  const key = name.toLowerCase(), ex = S.stock.find(x => x.name.toLowerCase() === key && (x.u || '') === (u || '') && (x.q == null) === (q == null));
+  if (ex) { if (q != null) ex.q += q; if (exp && (!ex.exp || exp < ex.exp)) ex.exp = exp; return; }
+  S.stock.push({id:uid(), name, q:q == null ? null : q, u:u || '', exp, aisle, added:dkey(new Date())});
+}
+function moveToStock(items) {
+  items.forEach(i => { const a = i.aisle || aisleOf(i.name); stockAdd(i.name, i.qty, i.unit, SHELF[a] ? addDays(SHELF[a]) : '', a); });
+  const ids = new Set(items.map(i => i.id)); S.shop = S.shop.filter(i => !ids.has(i.id)); save();
+}
+function inStock(name) { const have = new Set(S.stock.flatMap(i => stems(i.name))); return stems(name).some(x => have.has(x)); }
 function cookedText(r) {
   const c = r.cooked || []; if (!c.length) return 'Još nisi označio/la da si ovo kuhao/la.';
   const d = new Date(c[c.length - 1] + 'T00:00:00');
@@ -648,11 +660,6 @@ function applyPrefs() {
   h.dataset.fs = p.fs || 'm';
   const dark = p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#111214' : '#ffffff';
-}
-function pantrySheet() {
-  modal(`<h3>🏠 Špajz</h3><p class="muted" style="font-size:13px;line-height:1.45;margin-bottom:10px">Stvari koje uvijek imaš kod kuće (sol, ulje, brašno…). Kad dodaješ sastojke recepta u kupovinu, ove se preskaču. Odvoji zarezom.</p>
-  <form id="pform" class="row field"><input id="pin" placeholder="npr. sol, ulje, šećer" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
-  <div class="chips">${(S.pantry || []).map((p, i) => `<button class="chip" data-a="pdel" data-id="${i}">${esc(p)} ✕</button>`).join('') || '<span class="muted">Još je prazno.</span>'}</div>`);
 }
 async function shareShop() {
   const open = S.shop.filter(i => !i.done); if (!open.length) { toast('Lista je prazna'); return; }
@@ -734,17 +741,19 @@ function expBadge(it) {
   if (n <= 3) return `<span class="pill warn">još ${n} d</span>`;
   return `<span class="pill">${ds}</span>`;
 }
-const stockSorted = () => [...S.stock].sort((a, b) => { const x = daysLeft(a.exp), y = daysLeft(b.exp); return (x === null ? 1e9 : x) - (y === null ? 1e9 : y); });
+const stockSorted = () => [...S.stock].sort((a, b) => { const x = daysLeft(a.exp), y = daysLeft(b.exp); return (x === null ? 1e9 : x) - (y === null ? 1e9 : y) || a.name.localeCompare(b.name); });
 const expiring = (n = 3) => S.stock.filter(i => { const d = daysLeft(i.exp); return d !== null && d <= n; });
 function vStock() {
   const items = stockSorted(), soon = expiring();
+  const row = i => `<button class="item" data-a="sedit" data-id="${i.id}"><span class="sp"><span class="tx">${esc(i.name)}</span>${stockQty(i) ? `<small class="muted" style="display:block;font-size:12px">${esc(stockQty(i))}</small>` : ''}</span>${expBadge(i)}</button>`;
+  const groups = AISLES.map(([k, e, n]) => [e, n, items.filter(i => stockType(i) === k)]).filter(g => g[2].length);
   return `<h1>Zalihe</h1>
   ${soon.length ? `<div class="warnbox">⏰ Prvo potroši: ${soon.slice(0, 4).map(i => esc(i.name)).join(', ')}${soon.length > 4 ? '…' : ''}</div>` : ''}
   <button class="btn" style="margin-top:0" data-a="cook">🍳 Šta mogu skuhati od ovoga?</button>
-  <form id="sform" class="field"><input id="sname" placeholder="Šta imaš? npr. mlijeko" autocomplete="off">
-    <div class="row" style="margin-top:8px"><select id="sexp">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></div></form>
-  ${items.map(i => `<button class="item" data-a="sedit" data-id="${i.id}"><span class="tx">${esc(i.name)}</span>${expBadge(i)}</button>`).join('')}
-  ${!items.length ? `<div class="empty"><b>🧊</b>Zalihe su prazne.<br>Dodaj šta imaš u frižideru i rok trajanja. Aplikacija te upozori i predloži recepte.</div>` : ''}`;
+  <form id="sform" class="field"><input id="sname" placeholder="Šta imaš? npr. 2 l mlijeka" aria-label="Nova namirnica" autocomplete="off">
+    <div class="row" style="margin-top:8px"><select id="sexp" aria-label="Rok trajanja">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></div></form>
+  ${groups.map(([e, n, it]) => `<div class="sec">${e} ${n} (${it.length})</div>${it.map(row).join('')}`).join('')}
+  ${!items.length ? `<div class="empty"><b>🧊</b>Zalihe su prazne.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div>` : ''}`;
 }
 const STOP = new Set('svjez svjeza svjezi sitno nasjeckan nasjeckana nasjeckani mljeven mljevena mljeveni sobne temperature mala mali velika veliki srednja srednji kom komad komada slatki slatkog oko malo par prstohvat zlica zlice zlicica zlicice salica ukusu prema sok fresh large small chopped sliced diced ground finely cut into pieces the and for with'.split(' '));
 const SYN = [[/^pile/, 'pile'], [/^krumpir/, 'krompir'], [/^rajcic/, 'paradaj'], [/^kruh/, 'hljeb'], [/^mleko/, 'mlijek'], [/^kupus/, 'kupus'], [/^jaj/, 'jaj'], [/^chicken/, 'pile'], [/^potato/, 'krompir'], [/^egg/, 'jaj'], [/^milk/, 'mlijek'], [/^onion/, 'luk'], [/^garlic/, 'cesnja']];
@@ -753,11 +762,11 @@ function stems(s) {
     .filter(w => w.length >= 3 && !STOP.has(w)).map(w => { for (const [re, to] of SYN) if (re.test(w)) return to; const t = w.replace(/(ima|ama|om|em|a|e|i|o|u)$/, ''); return (t.length >= 3 ? t : w).slice(0, 6); });
 }
 function cookResults() {
-  const have = new Map(); S.pantry.flatMap(stems).forEach(s => have.set(s, 'pantry')); ui.extra.flatMap(stems).forEach(s => have.set(s, 'extra')); S.stock.flatMap(i => stems(i.name)).forEach(s => have.set(s, 'stock'));
+  const have = new Map(); ['sol', 'papar', 'voda', 'ulje'].flatMap(stems).forEach(s => have.set(s, 'basic')); ui.extra.flatMap(stems).forEach(s => have.set(s, 'extra')); S.stock.flatMap(i => stems(i.name)).forEach(s => have.set(s, 'stock'));
   const soon = new Set(expiring().flatMap(i => stems(i.name)));
   const res = S.recipes.map(r => {
     const ings = lines(r).filter(x => !isHead(x)).map(parseLine); let ok = 0, real = 0, exp = 0; const missing = [];
-    ings.forEach(p => { const hit = stems(p.name).find(s => have.has(s)); if (hit) { ok++; if (have.get(hit) !== 'pantry') real++; if (soon.has(hit)) exp++; } else missing.push(p); });
+    ings.forEach(p => { const hit = stems(p.name).find(s => have.has(s)); if (hit) { ok++; if (have.get(hit) !== 'basic') real++; if (soon.has(hit)) exp++; } else missing.push(p); });
     return {r, total:ings.length, ok, real, exp, missing};
   }).filter(x => x.total && x.real > 0);
   return res.sort((a, b) => ((b.exp > 0) - (a.exp > 0)) || (b.ok / b.total - a.ok / a.total) || a.missing.length - b.missing.length);
@@ -765,7 +774,7 @@ function cookResults() {
 function vCook() {
   const res = cookResults(), nothing = !S.stock.length && !ui.extra.length;
   return `<div class="top"><button class="link" data-a="stockback">‹ Zalihe</button></div><h1>Šta mogu skuhati?</h1>
-  <p class="muted" style="font-size:13px;line-height:1.45;margin-bottom:10px">Gledam tvoje recepte prema zalihama, špajzu i onome što dodaš ovdje. Recepti s namirnicama koje uskoro ističu idu prvi.</p>
+  <p class="muted" style="font-size:13px;line-height:1.45;margin-bottom:10px">Gledam tvoje recepte prema zalihama i onome što dodaš ovdje (sol, papar, vodu i ulje računam da imaš). Recepti s namirnicama koje uskoro ističu idu prvi.</p>
   <form id="cform" class="row field"><input id="cin" placeholder="Dodaj još nešto što imaš (npr. piletina, riža)" autocomplete="off"><button class="btn" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
   <div class="chips">${ui.extra.map((x, i) => `<button class="chip on" data-a="cxdel" data-id="${i}">${esc(x)} ✕</button>`).join('')}${S.stock.map(i => `<span class="chip">${esc(i.name)}</span>`).join('')}</div>
   ${nothing ? `<div class="empty">Dodaj namirnice u Zalihe ili upiši ovdje šta imaš.</div>` : !res.length ? `<div class="empty">Nijedan od tvojih recepata ne koristi te namirnice.</div>` :
@@ -800,7 +809,7 @@ async function fillCookDisc() {
     ui.trN = 0; const soon = new Set(expiring().map(i => i.id)), stockEN = [];
     for (const i of S.stock) for (const w of await toEN(i.name)) stockEN.push([w, soon.has(i.id)]);
     for (const x of ui.extra) for (const w of await toEN(x)) stockEN.push([w, false]);
-    const pantryEN = new Set(['water']); for (const p of S.pantry) for (const w of await toEN(p)) stemsEN(w).forEach(s => pantryEN.add(s));
+    const pantryEN = new Set(['water', 'salt', 'pepper', 'oil']);
     const GEN = new Set(['salt', 'oil', 'sugar', 'water', 'pepper', 'flour', 'butter']), keys = [];
     [...stockEN].sort((a, b) => b[1] - a[1]).forEach(([w]) => { if (!GEN.has(w) && !keys.includes(w) && keys.length < 5) keys.push(w); });
     if (!box()) return;
@@ -864,8 +873,7 @@ document.addEventListener('click', async e => {
     case 'treset': initTg(recipe(ui.id)); render(); break;
     case 'addshop': {
       const r = recipe(id), f = factor(r), items = lines(r).map((raw, i) => ({raw, i})).filter(x => !isHead(x.raw) && ui.sel.has(x.i)).map(x => ({p:parseLine(x.raw), f}));
-      const n = addToShop(items, r.title), sk = addToShop.skip; render();
-      toast(n ? `Dodano u kupovinu: ${n}` + (sk ? ` (preskočeno, imaš u špajzu: ${sk})` : '') : (sk ? 'Sve što si odabrao/la već imaš u špajzu' : 'Ništa nije odabrano')); break; }
+      const n = addToShop(items, r.title); render(); toast(n ? `Dodano u kupovinu: ${n}` : 'Ništa nije odabrano'); break; }
     case 'addmenu': modal(`<h3>Novi recept</h3><button class="btn" style="margin-top:0" data-a="new">✍️ Napiši svoj recept</button><button class="btn s" data-a="linkask">🔗 Uvezi s linka</button>`); break;
     case 'linkask': modal(`<h3>Uvezi s linka</h3><form id="linkform"><input id="linkin" type="url" inputmode="url" placeholder="https://…" autocomplete="off"><button class="btn">Uvezi</button></form><p class="muted" style="font-size:12px;line-height:1.45">Radi s većinom sajtova s receptima. Link se šalje besplatnoj posredničkoj usluzi (Jina Reader) koja dohvati stranicu. Neki sajtovi to blokiraju pa uvoz ne uspije. Nakon uvoza možeš sve urediti, a dugmetom „Prevedi“ prevesti na bosanski.</p>`); break;
     case 'new': closeModal(); ui.draft = newDraft(); go('edit'); break;
@@ -908,8 +916,8 @@ document.addEventListener('click', async e => {
       for (let i = 0; i < 7; i++) { const d = new Date(st); d.setDate(d.getDate() + i);
         Object.values(S.plan[dkey(d)] || {}).forEach(v => { const e = planEntry(v), r = e && recipe(e.id); if (r) { names.add(r.title); lines(r).filter(x => !isHead(x)).forEach(x => items.push({p:parseLine(x), f:e.f, from:r.title})); } }); }
       if (!items.length) { toast('Plan ove sedmice je prazan'); break; }
-      let added = 0, skipped = 0; items.forEach(x => { added += addToShop([x], x.from); skipped += addToShop.skip; });
-      render(); toast(`Dodano: ${added}` + (skipped ? `, preskočeno (špajz): ${skipped}` : '')); break; }
+      let added = 0; items.forEach(x => { added += addToShop([x], x.from); });
+      render(); toast(`Dodano: ${added}`); break; }
     case 'cat': ui.cat = id; render(); break;
     case 'dclear': ui.dq = ''; ui.cat = 'POP'; render(); break;
     case 'bopen': { const b = BALKAN[+id]; ui.dm = {id:'bal:' + id, title:b.title, img:b.img, cat:'Balkan', area:b.area, ingredients:b.ingredients, steps:b.steps, rec:{time:String(b.time), servings:String(b.servings), mode:'servings', tags:['Balkan'], src:'Balkan · foto: Wikimedia Commons', url:b.page}}; go('dmeal'); break; }
@@ -945,8 +953,6 @@ document.addEventListener('click', async e => {
     case 'print': window.print(); break;
     case 'rand': randSheet(); break;
     case 'ropen': closeModal(); go('recipe', id); break;
-    case 'pantry': pantrySheet(); break;
-    case 'pdel': S.pantry.splice(+id, 1); save(); pantrySheet(); break;
     case 'shareshop': shareShop(); break;
     case 'copyweek': { const n = applyDays(weekEntries(ui.week - 1), false); render(); toast(n ? `Kopirano: ${n}` : 'Prošla sedmica je prazna ili je ova već popunjena'); break; }
     case 'tpl': tplSheet(); break;
@@ -977,14 +983,17 @@ document.addEventListener('click', async e => {
     case 'cxdel': ui.extra.splice(+id, 1); render(); break;
     case 'cookmiss': { const x = cookResults().find(y => y.r.id === id); if (x) { const n = addToShop(x.missing.map(p => ({p, f:1})), x.r.title); toast(`Dodano u kupovinu: ${n}`); } break; }
     case 'sedit': { const it = S.stock.find(x => x.id === id);
-      modal(`<h3>${esc(it.name)}</h3><div class="field"><label>Naziv</label><input id="se-name" value="${esc(it.name)}"></div><div class="field"><label>Rok trajanja</label><input id="se-exp" type="date" value="${esc(it.exp || '')}"></div>
+      modal(`<h3>${esc(it.name)}</h3><div class="field"><label for="se-name">Naziv</label><input id="se-name" value="${esc(it.name)}"></div><div class="field"><label for="se-qty">Količina</label><input id="se-qty" value="${esc(stockQty(it))}" placeholder="npr. 500 g"></div>
+        <div class="field"><label for="se-type">Vrsta</label><select id="se-type">${AISLES.map(([k, e, n]) => `<option value="${k}" ${stockType(it) === k ? 'selected' : ''}>${e} ${n}</option>`).join('')}</select></div>
+        <div class="field"><label for="se-exp">Rok trajanja</label><input id="se-exp" type="date" value="${esc(it.exp || '')}"></div>
         <button class="btn" data-a="ssave" data-id="${it.id}">Spremi</button><button class="btn s" data-a="sdel" data-id="${it.id}">✔ Potrošeno (ukloni)</button>`); break; }
-    case 'ssave': { const it = S.stock.find(x => x.id === id); it.name = $('#se-name').value.trim() || it.name; it.exp = $('#se-exp').value; save(); closeModal(); render(); break; }
+    case 'ssave': { const it = S.stock.find(x => x.id === id), qv = $('#se-qty').value.trim();
+      it.name = $('#se-name').value.trim() || it.name; it.exp = $('#se-exp').value; it.aisle = $('#se-type').value;
+      if (!qv) { it.q = null; it.u = ''; } else { const p = parseLine(qv + ' x'); if (p.qty != null) { const b = toBase(p, 1); it.q = b.q; it.u = b.u; } }
+      save(); closeModal(); render(); break; }
     case 'sdel': S.stock = S.stock.filter(x => x.id !== id); save(); closeModal(); render(); break;
-    case 'shop2stock': {
-      const done = S.shop.filter(i => i.done); if (!done.length) break;
-      done.forEach(i => S.stock.push({id:uid(), name:shopText(i), exp:SHELF[i.aisle || 'other'] ? addDays(SHELF[i.aisle || 'other']) : '', added:dkey(new Date())}));
-      S.shop = S.shop.filter(i => !i.done); save(); render(); toast(`Prebačeno u zalihe: ${done.length} (rokovi su procjena, provjeri ih)`); break; }
+    case 'one2stock': { const i = S.shop.find(x => x.id === id); if (i) { moveToStock([i]); render(); toast(`U zalihama: ${i.name}`); } break; }
+    case 'shop2stock': { const done = S.shop.filter(i => i.done); if (!done.length) break; moveToStock(done); render(); toast(`Prebačeno u zalihe: ${done.length} (rokovi su procjena, provjeri ih)`); break; }
     case 'sysql': try { await navigator.clipboard.writeText(SY_SQL); toast('SQL kopiran'); } catch { prompt('Kopiraj SQL:', SY_SQL); } break;
     case 'syon': {
       const url = $('#sy-url').value.trim().replace(/\/+$/, ''), key = $('#sy-key').value.trim(), code = $('#sy-code').value.trim();
@@ -1003,14 +1012,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const id = e.target.id;
-  if (id === 'shopform') { const v = $('#shopin').value.trim(); if (!v) return; addToShop([{p:parseLine(v), f:1}], '', true); render(); $('#shopin').focus(); }
-  if (id === 'pform') {
-    const add = $('#pin').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-    add.forEach(x => { if (!S.pantry.includes(x)) S.pantry.push(x); }); save(); pantrySheet(); if (!ui.view || ui.view === 'recipe') render(); }
+  if (id === 'shopform') { const v = $('#shopin').value.trim(); if (!v) return; addToShop([{p:parseLine(v), f:1}], ''); render(); $('#shopin').focus(); }
   if (id === 'dsearch') { ui.dq = $('#dq').value.trim(); ui.cat = ui.dq ? 'SEARCH' : 'POP'; render(); return; }
   if (id === 'sform') {
     const v = $('#sname').value.trim(); if (!v) return; const d = +$('#sexp').value;
-    S.stock.push({id:uid(), name:v, exp:d ? addDays(d) : '', added:dkey(new Date())}); save(); render(); $('#sname').focus(); }
+    const pl = parseLine(v), bq = pl.qty != null ? toBase(pl, 1) : null; stockAdd(pl.name, bq ? bq.q : null, bq ? bq.u : '', d ? addDays(d) : '', aisleOf(pl.name)); save(); render(); $('#sname').focus(); }
   if (id === 'cform') {
     $('#cin').value.split(',').map(x => x.trim()).filter(Boolean).forEach(x => ui.extra.push(x)); render(); $('#cin').focus(); }
   if (id === 'imgform') { $('#imgres').innerHTML = '<div class="spin">Tražim…</div>'; runImgSearch($('#imgq').value); }
