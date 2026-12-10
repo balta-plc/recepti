@@ -1,4 +1,4 @@
-const V = 'recepti-v13';
+const V = 'recepti-v14';
 const IMG = 'img-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
