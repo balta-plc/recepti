@@ -18,16 +18,30 @@ const POPULAR = [{
   ingredients:'600 g krem sira (sobne temperature)\n180 g šećera\n4 jaja (sobne temperature)\n300 ml slatkog vrhnja (30–35% masti)\n20 g brašna\n1 žličica ekstrakta vanilije\nprstohvat soli',
   steps:'Zagrij pećnicu na 220 °C (gornje i donje grijanje). Kalup promjera 20 cm obloži s dva lista papira za pečenje tako da papir viri preko ruba; papir prije toga zgužvaj pa ga raširi da se lakše priljubi.\nU velikoj posudi izmiksaj krem sir i šećer dok ne bude potpuno glatko.\nDodaj jaja, jedno po jedno, i miksaj samo dok se ne sjedine.\nUlij vrhnje, dodaj vaniliju i sol pa promiješaj.\nProsij brašno preko smjese i kratko umiješaj, dok nema grudvica. Ne miksaj dugo da ne uđe puno zraka.\nSmjesu ulij u kalup i lagano udari kalupom o radnu površinu da izađu mjehurići.\nPeci 40–45 minuta, dok vrh ne postane tamno smeđ, gotovo zagorjen, a sredina ostane da se još lagano trese.\nOstavi da se hladi u kalupu najmanje 1 sat na sobnoj temperaturi (sredina će se malo slegnuti, to je normalno).\nStavi u frižider najmanje 4 sata, a najbolje preko noći. Služi hladno ili na sobnoj temperaturi.'
 }];
-const AISLES = [['produce','🥦','Voće i povrće'],['bakery','🍞','Pekara'],['meat','🥩','Meso i riba'],['dairy','🧀','Mliječno i jaja'],['pantry','🥫','Suho i začini'],['other','🛒','Ostalo']];
+const AISLES = [['produce','🥦','Voće i povrće'],['bakery','🍞','Pekara'],['meat','🥩','Meso i riba'],['dairy','🧀','Mliječno i jaja'],['frozen','🧊','Smrznuto'],['pantry','🥫','Suho, konzerve i začini'],['sweets','🍫','Slatkiši i grickalice'],['drinks','🥤','Pića'],['home','🧴','Kućanstvo i higijena'],['other','🛒','Ostalo']];
+/* ključne riječi za razvrstavanje; poklapa se početak riječi, a „!“ znači cijela riječ */
 const AKW = {
-  pantry:'sirće|sirce|ocat|vinegar|brašn|brasn|šećer|secer|sol!|soli!|papar|ulj|riž|riza|tjestenin|makaron|zob|grah|leć|lec|slanutak|med!|meda!|začin|zacin|soda|prašak|prasak|kakao|čokolad|cokolad|orah|badem|flour|sugar|salt|pepper|oil|rice|pasta|oats|beans|lentil|honey|spice|cocoa|chocolate|nuts|almond|cumin|cinnamon|cimet|vanil|kvasac|yeast|keks|biscuit|bijeli luk u prahu',
-  dairy:'mlijek|mleko|sir|jogurt|jaje|jaja|jaj|maslac|vrhnje|mileram|skut|kajmak|milk|cheese|yogurt|yoghurt|egg|butter|cream|feta|mozzarella|parmesan|halloumi',
-  meat:'pileć|pilet|puret|govedin|svinjetin|mljeven|riba|ribe|ribu|losos|tunj|škamp|skamp|šunk|sunk|slanin|kobasic|meso|mesa|chicken|beef|pork|salmon|tuna|shrimp|prawn|fish|bacon|turkey|lamb|mince|sausage|ham',
-  bakery:'kruh|hljeb|hleb|peciv|tortilj|lepinj|bread|bun!|buns!|wrap|tortilla|pita',
-  produce:'brokul|mrkv|luk|češnjak|cesnjak|paradajz|rajčic|krastavac|krastavc|paprik|krompir|salat|špinat|spinat|tikvic|patlidžan|patlidzan|gljiv|limun|jabuk|banan|naranč|narandž|jagod|borovnic|malin|avokado|voće|voce|povrće|povrce|celer|kupus|cvekl|đumbir|djumbir|peršun|persun|kopar|bosiljak|mint|menta|broccoli|carrot|onion|garlic|tomato|cucumber|pepper|potato|lettuce|spinach|zucchini|courgette|mushroom|lemon|apple|orange|berry|berries|avocado|ginger|parsley|basil|celery|cabbage|lime|coriander|cilantro|chilli|chili|kale|pear|kruška|kruska|grožđ|grozd'
+  home:'deterdž|deterdz|omekšiv|omeksiv|sapun|šampon|sampon|pasta za zube|četkic|cetkic|toalet|wc!|papir|maramic|ubrus|vreć|vrec|folij|spužv|spuzv|sredstvo za|dezodoran|pelen|uložak|ulošci|ulozak|ulosci|žilet|zilet|vata!|baterij|svijeć|svijec|krema za ruke|krema za lice|detergent|soap|shampoo|toilet|napkin',
+  frozen:'smrznut|zamrznut|sladoled|ledeni|riblji štapi|frozen|ice cream',
+  produceFirst:'limunov sok|sok od limuna|sok od pola limuna|sok limuna|korica limuna|sok od naranč|sok od 1 limuna',
+  pantryFirst:'slatka paprika|slatke paprike|ljuta paprika|ljute paprike|mljeveni papar|mljeveni crni|mljevenih orah|mljevenog orah|sok od paradajza|paradajz sok|pasta od paradajza|pire od paradajza|konzerv|mljevena paprika|mljevene slatke paprike|slatke paprike|crvena paprika u prahu|u prahu|kokosovo mlijeko',
+  dairyFirst:'mlijek|mleko|mleka|jogurt|vrhnj|pavlak|sir!|sira!|sirni namaz|šlag|puding',
+  sweets:'bananic|čoko|coko|čokolad|cokolad|bombon|keks|napolitank|vafl|žele!|gumeni|gumene|lizalic|čips|cips|grickal|slani štapi|smoki|kokice|grisin|kolač|kolac|torta|eurokrem|nutell|lino!|krem namaz|biskvit|plazma|chocolate|candy|cookie|chips|snack',
+  drinks:'sok!|sokovi|voda!|vode!|mineralna|kafa|kava|kafu|kavu|čaj|caj!|pivo|piva!|vino!|vina!|rakij|cola|coca|fanta|sprite|cedevit|nektar|energetsk|sirup|juice|coffee|tea!|beer|wine|water',
+  pantry:'sirće|sirce|ocat|vinegar|brašn|brasn|šećer|secer|sol!|soli!|papar|biber|ulj|riž|riza|tjestenin|makaron|špaget|spaget|zob|grah|leć|lec|slanutak|med!|meda!|začin|zacin|soda|prašak|prasak|kakao|orah|badem|lješnjak|ljesnjak|kikiriki|majonez|kečap|kecap|senf|džem|dzem|marmelad|pekmez|ajvar|pašteta|pasteta|prezle|griz|kvasac|vanil|cimet|origano|bosiljak suh|kocka za supu|supa|juha|flour|sugar|salt|pepper|oil|rice|pasta|oats|beans|lentil|honey|spice|cocoa|nuts|almond|cumin|cinnamon|yeast|biscuit',
+  dairy:'jaj|maslac|puter|margarin|mileram|skut|kajmak|mozzarella|mozarela|parmesan|parmezan|feta|gauda|trapist|egg|butter|cream|cheese|milk|yogurt|yoghurt|halloumi',
+  meat:'pileć|pilet|puret|junet|junetin|govedin|teletin|svinjetin|jagnjet|janjet|riba|ribe|ribu|losos|tunj|skuš|skus|oslić|oslic|škamp|skamp|šunk|sunk|slanin|salam|kobasic|hrenovk|viršl|virsl|ćevap|cevap|file!|meso|mesa|chicken|beef|pork|salmon|tuna|shrimp|prawn|fish|bacon|turkey|lamb|mince|sausage|ham!',
+  bakery:'kruh|hljeb|hleb|peciv|kifl|somun|lepinj|tortilj|baget|pogač|pogac|jufk|kore za|burek|krofn|bread|bun!|buns!|wrap|tortilla|pita!',
+  produce:'brokul|mrkv|luk|češnjak|cesnjak|bijeli luk|paradajz|rajčic|rajcic|krastavac|krastavc|paprik|krompir|krumpir|salat|špinat|spinat|blitv|tikv|patlidžan|patlidzan|gljiv|šampinjon|sampinjon|limun|jabuk|banan|naranč|narandž|mandarin|jagod|borovnic|malin|kupin|trešnj|tresnj|višnj|visnj|breskv|marelic|kajsij|šljiv|sljiv|lubenic|dinj|ananas|kivi|avokado|voće|voce|povrće|povrce|celer|kupus|keleraba|rotkv|cvekl|mahun|grašak|grasak|kukuruz|đumbir|djumbir|peršun|persun|kopar|menta|nana!|broccoli|carrot|onion|garlic|tomato|cucumber|potato|lettuce|spinach|zucchini|courgette|mushroom|lemon|apple|orange|berry|berries|avocado|ginger|parsley|basil|celery|cabbage|lime|coriander|cilantro|chilli|chili|kale|pear|kruška|kruska|grožđ|grozd'
 };
 const AREG = {}; for (const k in AKW) AREG[k] = new RegExp('(^|[^a-zčćžšđ])(' + AKW[k].split('|').map(w => w.endsWith('!') ? w.slice(0, -1) + '($|[^a-zčćžšđ])' : w).join('|') + ')', 'i');
-function aisleOf(name) { for (const k of ['pantry','dairy','meat','bakery','produce']) if (AREG[k].test(name)) return k; return 'other'; }
+const AORDER = [['home','home'],['frozen','frozen'],['produceFirst','produce'],['pantryFirst','pantry'],['dairyFirst','dairy'],['sweets','sweets'],['drinks','drinks'],['pantry','pantry'],['dairy','dairy'],['meat','meat'],['bakery','bakery'],['produce','produce']];
+function aisleOf(name) {
+  const n = String(name || '').toLowerCase().trim(), own = S && S.learned && S.learned[n]; if (own) return own; // ono što si ručno ispravio ima prednost
+  for (const [k, to] of AORDER) if (AREG[k].test(n)) return to;
+  return 'other';
+}
+function learnAisle(name, a) { S.learned = S.learned || {}; S.learned[String(name).toLowerCase().trim()] = a; }
 
 /* ---------- pohrana (IndexedDB) ---------- */
 let dbp;
@@ -97,7 +111,10 @@ function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const o = {stock:Array.isArray(s.stock) ? s.stock : [], recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {},
     tr:s.tr && typeof s.tr === 'object' ? s.tr : {}, pantry:Array.isArray(s.pantry) ? s.pantry : [], templates:Array.isArray(s.templates) ? s.templates : [], prefs:s.prefs && typeof s.prefs === 'object' ? s.prefs : {}};
+  o.learned = s.learned && typeof s.learned === 'object' ? s.learned : {};
+  o.aisleV = s.aisleV || 0;
   if (o.pantry.length) { o.pantry.forEach(n => o.stock.push({id:uid(), name:n, exp:'', added:''})); o.pantry = []; } // bivši špajz ide u zalihe
+  if (o.aisleV < 2) { o.aisleV = 2; [o.shop, o.stock].forEach(l => l.forEach(i => { if (i.name) i.aisle = o.learned[i.name.toLowerCase().trim()] || aisleOf(i.name); })); }
   o.shop = o.shop.map(i => {
     if (i.name !== undefined) return i;
     const p = parseLine(i.text || ''); const b = p.qty != null ? toBase(p, 1) : null;
@@ -372,7 +389,7 @@ function readForm() {
 }
 function vShop() {
   const open = S.shop.filter(i => !i.done), done = S.shop.filter(i => i.done);
-  const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}" aria-pressed="${i.done}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button>${i.done ? `<button class="ai" data-a="one2stock" data-id="${i.id}" aria-label="Prebaci u zalihe">📦</button>` : `<button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[5])[1]}</button>`}</div>`;
+  const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}" aria-pressed="${i.done}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button>${i.done ? `<button class="ai" data-a="one2stock" data-id="${i.id}" aria-label="Prebaci u zalihe">📦</button>` : `<button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[AISLES.length - 1])[1]}</button>`}</div>`;
   const groups = AISLES.map(([k, e, n]) => [e, n, open.filter(i => (i.aisle || 'other') === k)]).filter(g => g[2].length);
   return `<div class="top"><h1 style="margin:0">Kupovina</h1><button class="link" data-a="shareshop">↗︎ Podijeli</button></div>
   <form id="shopform" class="row field"><input id="shopin" placeholder="npr. 2 jaja ili mlijeko" aria-label="Nova stavka" autocomplete="off"><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
@@ -729,7 +746,7 @@ async function translateLinesP(ls, mm) {
 
 /* ---------- zalihe i „šta mogu skuhati“ ---------- */
 const EXPOPT = [[0,'Bez roka'],[2,'Rok: 2 dana'],[3,'Rok: 3 dana'],[5,'Rok: 5 dana'],[7,'Rok: 1 sedmica'],[14,'Rok: 2 sedmice'],[30,'Rok: 1 mjesec'],[90,'Rok: 3 mjeseca'],[180,'Rok: 6 mjeseci']];
-const SHELF = {produce:7, meat:3, dairy:7, bakery:4, pantry:0, other:0};
+const SHELF = {produce:7, meat:3, dairy:7, bakery:4, frozen:90, pantry:0, sweets:0, drinks:0, home:0, other:0};
 function todayD() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 function daysLeft(exp) { return exp ? Math.round((new Date(exp + 'T00:00:00') - todayD()) / 86400000) : null; }
 function addDays(n) { const d = todayD(); d.setDate(d.getDate() + n); return dkey(d); }
@@ -895,7 +912,9 @@ document.addEventListener('click', async e => {
     case 'findimg': readForm(); imgPicker(ui.draft.title); break;
     case 'pickimg': { const u = t.dataset.u; closeModal(); toast('Spremam sliku…'); ui.draft.img = await localize(u); render(); break; }
     case 'tshop': { const i = S.shop.find(x => x.id === id); i.done = !i.done; save(); render(); break; }
-    case 'cyc': { const i = S.shop.find(x => x.id === id), k = AISLES.findIndex(x => x[0] === (i.aisle || 'other')); i.aisle = AISLES[(k + 1) % AISLES.length][0]; save(); render(); break; }
+    case 'cyc': { const i = S.shop.find(x => x.id === id);
+      modal(`<h3>Vrsta: ${esc(i.name)}</h3>` + AISLES.map(([k, e, n]) => `<button class="item" data-a="setai" data-id="${i.id}" data-k="${k}"><span>${e}</span><span class="tx">${n}</span>${(i.aisle || 'other') === k ? '<span class="pill ok">✓</span>' : ''}</button>`).join('') + '<p class="muted" style="font-size:12px;margin-top:6px">Aplikacija pamti izbor za sljedeći put.</p>'); break; }
+    case 'setai': { const i = S.shop.find(x => x.id === id); if (i) { i.aisle = t.dataset.k; learnAisle(i.name, i.aisle); save(); } closeModal(); render(); break; }
     case 'cleardone': S.shop = S.shop.filter(i => !i.done); save(); render(); break;
     case 'wk': ui.week += +id; render(); break;
     case 'unslot': { const d = S.plan[t.dataset.k]; if (d) { delete d[t.dataset.s]; save(); render(); } break; }
@@ -988,7 +1007,7 @@ document.addEventListener('click', async e => {
         <div class="field"><label for="se-exp">Rok trajanja</label><input id="se-exp" type="date" value="${esc(it.exp || '')}"></div>
         <button class="btn" data-a="ssave" data-id="${it.id}">Spremi</button><button class="btn s" data-a="sdel" data-id="${it.id}">✔ Potrošeno (ukloni)</button>`); break; }
     case 'ssave': { const it = S.stock.find(x => x.id === id), qv = $('#se-qty').value.trim();
-      it.name = $('#se-name').value.trim() || it.name; it.exp = $('#se-exp').value; it.aisle = $('#se-type').value;
+      const was = stockType(it); it.name = $('#se-name').value.trim() || it.name; it.exp = $('#se-exp').value; it.aisle = $('#se-type').value; if (it.aisle !== was) learnAisle(it.name, it.aisle);
       if (!qv) { it.q = null; it.u = ''; } else { const p = parseLine(qv + ' x'); if (p.qty != null) { const b = toBase(p, 1); it.q = b.q; it.u = b.u; } }
       save(); closeModal(); render(); break; }
     case 'sdel': S.stock = S.stock.filter(x => x.id !== id); save(); closeModal(); render(); break;
