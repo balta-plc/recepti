@@ -19,27 +19,39 @@ const POPULAR = [{
   steps:'Zagrij pećnicu na 220 °C (gornje i donje grijanje). Kalup promjera 20 cm obloži s dva lista papira za pečenje tako da papir viri preko ruba; papir prije toga zgužvaj pa ga raširi da se lakše priljubi.\nU velikoj posudi izmiksaj krem sir i šećer dok ne bude potpuno glatko.\nDodaj jaja, jedno po jedno, i miksaj samo dok se ne sjedine.\nUlij vrhnje, dodaj vaniliju i sol pa promiješaj.\nProsij brašno preko smjese i kratko umiješaj, dok nema grudvica. Ne miksaj dugo da ne uđe puno zraka.\nSmjesu ulij u kalup i lagano udari kalupom o radnu površinu da izađu mjehurići.\nPeci 40–45 minuta, dok vrh ne postane tamno smeđ, gotovo zagorjen, a sredina ostane da se još lagano trese.\nOstavi da se hladi u kalupu najmanje 1 sat na sobnoj temperaturi (sredina će se malo slegnuti, to je normalno).\nStavi u frižider najmanje 4 sata, a najbolje preko noći. Služi hladno ili na sobnoj temperaturi.'
 }];
 const AISLES = [['produce','🥦','Voće i povrće'],['bakery','🍞','Pekara'],['meat','🥩','Meso i riba'],['dairy','🧀','Mliječno i jaja'],['frozen','🧊','Smrznuto'],['pantry','🥫','Suho, konzerve i začini'],['sweets','🍫','Slatkiši i grickalice'],['drinks','🥤','Pića'],['home','🧴','Kućanstvo i higijena'],['other','🛒','Ostalo']];
-/* ključne riječi za razvrstavanje; poklapa se početak riječi, a „!“ znači cijela riječ */
-const AKW = {
-  home:'deterdž|deterdz|omekšiv|omeksiv|sapun|šampon|sampon|pasta za zube|četkic|cetkic|toalet|wc!|papir|maramic|ubrus|vreć|vrec|folij|spužv|spuzv|sredstvo za|dezodoran|pelen|uložak|ulošci|ulozak|ulosci|žilet|zilet|vata!|baterij|svijeć|svijec|krema za ruke|krema za lice|detergent|soap|shampoo|toilet|napkin',
-  frozen:'smrznut|zamrznut|sladoled|ledeni|riblji štapi|frozen|ice cream',
-  produceFirst:'limunov sok|sok od limuna|sok od pola limuna|sok limuna|korica limuna|sok od naranč|sok od 1 limuna',
-  pantryFirst:'slatka paprika|slatke paprike|ljuta paprika|ljute paprike|mljeveni papar|mljeveni crni|mljevenih orah|mljevenog orah|sok od paradajza|paradajz sok|pasta od paradajza|pire od paradajza|konzerv|mljevena paprika|mljevene slatke paprike|slatke paprike|crvena paprika u prahu|u prahu|kokosovo mlijeko',
-  dairyFirst:'mlijek|mleko|mleka|jogurt|vrhnj|pavlak|sir!|sira!|sirni namaz|šlag|puding',
-  sweets:'bananic|čoko|coko|čokolad|cokolad|bombon|keks|napolitank|vafl|žele!|gumeni|gumene|lizalic|čips|cips|grickal|slani štapi|smoki|kokice|grisin|kolač|kolac|torta|eurokrem|nutell|lino!|krem namaz|biskvit|plazma|chocolate|candy|cookie|chips|snack',
-  drinks:'sok!|sokovi|voda!|vode!|mineralna|kafa|kava|kafu|kavu|čaj|caj!|pivo|piva!|vino!|vina!|rakij|cola|coca|fanta|sprite|cedevit|nektar|energetsk|sirup|juice|coffee|tea!|beer|wine|water',
-  pantry:'sirće|sirce|ocat|vinegar|brašn|brasn|šećer|secer|sol!|soli!|papar|biber|ulj|riž|riza|tjestenin|makaron|špaget|spaget|zob|grah|leć|lec|slanutak|med!|meda!|začin|zacin|soda|prašak|prasak|kakao|orah|badem|lješnjak|ljesnjak|kikiriki|majonez|kečap|kecap|senf|džem|dzem|marmelad|pekmez|ajvar|pašteta|pasteta|prezle|griz|kvasac|vanil|cimet|origano|bosiljak suh|kocka za supu|supa|juha|flour|sugar|salt|pepper|oil|rice|pasta|oats|beans|lentil|honey|spice|cocoa|nuts|almond|cumin|cinnamon|yeast|biscuit',
-  dairy:'jaj|maslac|puter|margarin|mileram|skut|kajmak|mozzarella|mozarela|parmesan|parmezan|feta|gauda|trapist|egg|butter|cream|cheese|milk|yogurt|yoghurt|halloumi',
-  meat:'pileć|pilet|puret|junet|junetin|govedin|teletin|svinjetin|jagnjet|janjet|riba|ribe|ribu|losos|tunj|skuš|skus|oslić|oslic|škamp|skamp|šunk|sunk|slanin|salam|kobasic|hrenovk|viršl|virsl|ćevap|cevap|file!|meso|mesa|chicken|beef|pork|salmon|tuna|shrimp|prawn|fish|bacon|turkey|lamb|mince|sausage|ham!',
-  bakery:'kruh|hljeb|hleb|peciv|kifl|somun|lepinj|tortilj|baget|pogač|pogac|jufk|kore za|burek|krofn|bread|bun!|buns!|wrap|tortilla|pita!',
-  produce:'brokul|mrkv|luk|češnjak|cesnjak|bijeli luk|paradajz|rajčic|rajcic|krastavac|krastavc|paprik|krompir|krumpir|salat|špinat|spinat|blitv|tikv|patlidžan|patlidzan|gljiv|šampinjon|sampinjon|limun|jabuk|banan|naranč|narandž|mandarin|jagod|borovnic|malin|kupin|trešnj|tresnj|višnj|visnj|breskv|marelic|kajsij|šljiv|sljiv|lubenic|dinj|ananas|kivi|avokado|voće|voce|povrće|povrce|celer|kupus|keleraba|rotkv|cvekl|mahun|grašak|grasak|kukuruz|đumbir|djumbir|peršun|persun|kopar|menta|nana!|broccoli|carrot|onion|garlic|tomato|cucumber|potato|lettuce|spinach|zucchini|courgette|mushroom|lemon|apple|orange|berry|berries|avocado|ginger|parsley|basil|celery|cabbage|lime|coriander|cilantro|chilli|chili|kale|pear|kruška|kruska|grožđ|grozd'
-};
-const AREG = {}; for (const k in AKW) AREG[k] = new RegExp('(^|[^a-zčćžšđ])(' + AKW[k].split('|').map(w => w.endsWith('!') ? w.slice(0, -1) + '($|[^a-zčćžšđ])' : w).join('|') + ')', 'i');
-const AORDER = [['home','home'],['frozen','frozen'],['produceFirst','produce'],['pantryFirst','pantry'],['dairyFirst','dairy'],['sweets','sweets'],['drinks','drinks'],['pantry','pantry'],['dairy','dairy'],['meat','meat'],['bakery','bakery'],['produce','produce']];
+/* Razvrstavanje namirnica. Gleda se najprije glavna riječ („đem“ u „đem od marelice“), bez obzira na kvačice.
+   U spiskovima: poklapa se početak riječi, „!“ znači cijela riječ. */
+const fold = s => String(s || '').toLowerCase().replace(/[čć]/g, 'c').replace(/š/g, 's').replace(/ž/g, 'z').replace(/đ/g, 'dj').replace(/\s+/g, ' ').trim();
+const kw = list => new RegExp('(^|[^a-z])(' + fold(list).split('|').map(w => w.endsWith('!') ? w.slice(0, -1) + '($|[^a-z])' : w).join('|') + ')');
+/* pravila za cijeli naziv */
+const A_ALL = [
+  ['home', kw('deterdž|omekšiv|sapun|šampon|pasta za zube|pasta za zub|četkic|toalet|wc!|papir|maramic|ubrus|vreć|kese|kesa|folij|spužv|sredstvo za|sredstva za|dezodoran|pelen|uložak|ulošci|žilet|vata!|baterij|svijeć|krema za ruke|krema za lice|krema za tijelo|prašak za veš|prašak za rublje|prašak za pranje|tablete za|osvježivač|hrana za pse|hrana za mačk|pijesak za mačk|regenerator|gel za tuširanje|losion|detergent|soap|shampoo|toilet|napkin')],
+  ['frozen', kw('smrznut|zamrznut|zaleđen|sladoled|riblji štapi|pomfrit|pizza|pica!|nuggets|frozen|ice cream')],
+  ['produce', kw('limunov sok|sok od limuna|sok od pola limuna|sok od 1 limuna|sok limuna|korica limuna|limunova korica')],
+  ['pantry', kw('konzerv|u konzervi|ukiselj|turšij|kiseli krastav|kiseli krastavc|kiseli kupus|kiselog kupusa|kisele paprik|kisela paprika|slatka paprika|slatke paprike|ljuta paprika|ljute paprike|mljevena paprika|mljevene paprike|u prahu|kokosovo mlijeko|kokosovog mlijeka|mljeveni papar|mljeveni crni|mljevenih orah|mljevenog orah|sok od paradajza|paradajz sok|pasta od paradajza|koncentrat paradajza')]
+];
+const A_DRIED = kw('suh!|suha!|suhe!|suhi!|suho!|suhih!|suhog!|suhu!|sušen|susen');
+/* pravila za glavnu riječ, redom */
+const A_HEAD = [
+  ['dairy', kw('mlijek|mleko|mleka|jogurt|vrhnj|pavlak|sir!|sira!|sirom!|sirni|kefir|šlag|puding|kajmak')],
+  ['pantry', kw('slatko!|slatkog!|džem|đem|pekmez|marmelad|kompot|umak|sos!|pire!|ajvar|pinđur|ljutenic|namaz|pašteta|pastete|supa!|supe!|juha|juhu|temeljac|bujon|kocka|vegeta|začin|zacin|ulje|ulja!|ulju!|brašn|ocat|octa!|sirće|sirćet|mast!|masti!|senf|kečap|majonez|griz!|prezle|prezli|krupic|prašak|prasak')],
+  ['drinks', kw('sok!|soka!|sokovi|voda!|vode!|vodu!|mineralna|mineralne|kafa|kava|kafu|kavu|nescafe|čaj|čajevi|pivo|piva!|vino!|vina!|rakij|viski|vodka|votka|liker|džin!|cola|coca|kola!|fanta|sprite|pepsi|cedevit|nektar|energetsk|sirup|limunad|juice|coffee|tea!|beer|wine|water')],
+  ['sweets', kw('bananic|čoko|čokolad|bombon|keks|napolitank|vafl|žele!|gumeni|gumene|lizalic|čips|grickal|slani štapi|slane štapi|smoki|kokice|grisin|kolač|torta|torte!|eurokrem|nutell|lino!|biskvit|plazma|halva|rahat|lokum|baklav|tufahij|hurmašic|krofnic|žvak|pjenic|praline|desert|chocolate|candy|cookie|chips|snack')],
+  ['pantry', kw('šećer|sol!|soli!|papar|biber|riž|tjestenin|makaron|tortelin|ravioli|njoki|gnocchi|lazanj|špaget|rezanc|nokl|kuskus|bulgur|kvinoj|quinoa|palent|žganc|zob|ovsen|pahulj|musli|müsli|muesli|granola|žitaric|grah|pasulj|leć!|leća|leće|leću|slanutak|bob!|soja|med!|meda!|soda|kakao|orah|orasi|oraha|badem|lješnjak|kikiriki|pistacij|indijsk|suncokret|sezam|lan!|chia|čia|sjemenk|grožđic|datulj|kvasac|vanil|vanilin|cimet|klinčić|muškat|lovor|origano|majoran|timijan|kurkum|curry|kari!|kapar|maslin|gustin|škrob|želatin|flour|sugar|salt|pepper|oil|rice|pasta|oats|beans|lentil|honey|spice|cocoa|nuts|almond|cumin|cinnamon|yeast')],
+  ['dairy', kw('jaj|maslac|maslaca|puter|putar|margarin|mileram|skut|mozzarella|mozarel|parmesan|parmezan|feta|gauda|gouda|edamer|ementaler|trapist|mascarpone|ricotta|egg|butter|cream|cheese|milk|yogurt|yoghurt|halloumi')],
+  ['meat', kw('pileć|pilet|pile!|puret|pureć|patka|patke|junet|govedin|goveđ|teletin|teleć|svinjet|svinjsk|jagnjet|janjet|jagnjeć|ovčetin|odrezak|odresci|šnicl|biftek|ramstek|rebr|batak|batac|zabatak|krilc|prsa!|but!|vrat!|plećk|jetric|jetra|file!|riba|ribe|ribu|ribic|losos|tunj|tuna|skuš|oslić|škamp|kozic|lignj|hobotnic|dagnj|sardin|srdel|brancin|orada|pastrmk|šaran|bakalar|šunk|slanin|panceta|pršut|salam|kulen|kobasic|sudžuk|suđuk|hrenovk|viršl|ćevap|pljeskavic|čvarc|pastrma|burger|meso|mesa|mljeveno|chicken|beef|pork|salmon|shrimp|prawn|fish|bacon|turkey|lamb|mince|sausage|ham!')],
+  ['bakery', kw('kruh|hljeb|hleb|peciv|kifl|kiflic|somun|lepinj|tortilj|baget|pogač|pogac|jufk|kore!|kora za|burek|pita!|pite!|krofn|kroasan|croissant|toast|tost|dvopek|mrvic|sendvič|burek|zemičk|zemlja!|bread|bun!|buns!|wrap|tortilla')],
+  ['produce', kw('brokul|mrkv|luk|češnjak|bijeli luk|bijelog luka|praziluk|poriluk|vlasac|paradajz|paradaiz|rajčic|krastav|paprik|feferon|krompir|krumpir|batat|salat|rukol|matovilac|radič|endivij|špinat|blitv|raštik|tikv|tikvic|bundev|patlidžan|plavi patlidžan|gljiv|šampinjon|vrganj|bukovač|limun|limet|jabuk|banan|naranč|narandž|mandarin|klementin|grejp|jagod|borovnic|malin|kupin|ribizl|brusnic|aronij|trešnj|višnj|breskv|nektarin|marelic|kajsij|šljiv|krušk|dunj|grožđ|smokv|nar!|lubenic|dinj|ananas|mango|kivi|avokad|kesten|voće|voća|povrće|povrća|celer|kupus|zelje|keleraba|karfiol|cvjetač|prokulic|špargl|artičok|rotkv|cvekl|cikl|repa!|mahun|grašak|kukuruz|đumbir|peršun|kopar|menta|metvic|nana!|bosiljak|ružmarin|broccoli|carrot|onion|garlic|tomato|cucumber|potato|lettuce|spinach|zucchini|courgette|mushroom|lemon|apple|orange|berry|berries|avocado|ginger|parsley|basil|celery|cabbage|lime|coriander|cilantro|chilli|chili|kale|pear')]
+];
+const A_SPLIT = / (?:od|sa|s|za|u|na|bez|i|sa|iz|po) /;
+const headOf = n => n.split(A_SPLIT)[0];
+const matchHead = t => { for (const [to, re] of A_HEAD) if (re.test(t)) return to; return null; };
 function aisleOf(name) {
-  const n = String(name || '').toLowerCase().trim(), own = S && S.learned && S.learned[n]; if (own) return own; // ono što si ručno ispravio ima prednost
-  for (const [k, to] of AORDER) if (AREG[k].test(n)) return to;
-  return 'other';
+  const raw = String(name || '').toLowerCase().trim(), own = S && S.learned && S.learned[raw]; if (own) return own; // ono što si ručno ispravio ima prednost
+  const n = fold(raw);
+  for (const [to, re] of A_ALL) if (re.test(n)) return to;
+  if (A_DRIED.test(n)) { const h = matchHead(headOf(n.replace(/(^| )(suh\w*|susen\w*)/g, '').trim())); return h === 'meat' ? 'meat' : h === 'dairy' ? 'dairy' : h === 'bakery' ? 'bakery' : 'pantry'; }
+  return matchHead(headOf(n)) || matchHead(n) || 'other';
 }
 function learnAisle(name, a) { S.learned = S.learned || {}; S.learned[String(name).toLowerCase().trim()] = a; }
 
@@ -114,7 +126,7 @@ function normalize(s) {
   o.learned = s.learned && typeof s.learned === 'object' ? s.learned : {};
   o.aisleV = s.aisleV || 0;
   if (o.pantry.length) { o.pantry.forEach(n => o.stock.push({id:uid(), name:n, exp:'', added:''})); o.pantry = []; } // bivši špajz ide u zalihe
-  if (o.aisleV < 2) { o.aisleV = 2; [o.shop, o.stock].forEach(l => l.forEach(i => { if (i.name) i.aisle = o.learned[i.name.toLowerCase().trim()] || aisleOf(i.name); })); }
+  if (o.aisleV < 3) { o.aisleV = 3; [o.shop, o.stock].forEach(l => l.forEach(i => { if (i.name) i.aisle = o.learned[i.name.toLowerCase().trim()] || aisleOf(i.name); })); }
   o.shop = o.shop.map(i => {
     if (i.name !== undefined) return i;
     const p = parseLine(i.text || ''); const b = p.qty != null ? toBase(p, 1) : null;
