@@ -672,11 +672,9 @@ async function wakeReq() { try { ui.wake = await navigator.wakeLock.request('scr
 /* ---------- bočni meni ---------- */
 function drawerHTML() {
   const it = (a, id, ic, n, on) => `<button class="di ${on ? 'on' : ''}" data-a="${a}"${id ? ` data-id="${id}"` : ''}><span>${ic}</span>${n}</button>`;
-  const v = ui.view || ui.tab, n = S.shop.filter(i => !i.done).length, ex = expiring().length;
   return `<div class="dbk" data-a="menuclose"></div><nav class="dp" aria-label="Meni">
     <div class="dme"><div class="dlogo">🍲</div><div><b>Recepti</b><small>${S.recipes.length} recepata · ${syOn() ? 'sinhronizovano' : 'na ovom telefonu'}</small></div></div>
-    ${it('tab', 'recipes', '📖', 'Recepti', v === 'recipes')}${it('tab', 'shop', '🛒', 'Kupovina' + (n ? ` <i>${n}</i>` : ''), v === 'shop')}${it('tab', 'stock', '🧺', 'Zalihe' + (ex ? ` <i class="w">${ex}</i>` : ''), v === 'stock')}${it('tab', 'plan', '📅', 'Plan ishrane', v === 'plan')}${it('tab', 'discover', '🧭', 'Otkrij', v === 'discover')}
-    <div class="dsec">Brzo</div>
+    <div class="dsec">Kuhanje</div>
     ${it('cook', '', '🍳', 'Šta mogu skuhati?')}${it('rand', '', '🎲', 'Šta da kuham?')}${it('new', '', '✍️', 'Novi recept')}${it('linkask', '', '🔗', 'Uvezi s linka')}${it('tpl', '', '📋', 'Predlošci plana')}
     <div class="dsec">Podaci</div>
     ${it('qr', '', '📱', 'Poveži drugi telefon')}${it('export', '', '⬆︎', 'Sigurnosna kopija')}${it('settings', '', '⚙️', 'Postavke')}
@@ -684,6 +682,27 @@ function drawerHTML() {
 }
 function openDrawer() { const d = $('#drawer'); d.innerHTML = drawerHTML(); d.hidden = false; requestAnimationFrame(() => d.classList.add('open')); }
 function closeDrawer() { const d = $('#drawer'); if (!d || d.hidden) return; d.classList.remove('open'); setTimeout(() => { d.hidden = true; d.innerHTML = ''; }, 220); }
+
+/* ---------- prevuci s lijeve ivice za nazad (kao na iPhoneu) ---------- */
+(() => {
+  let sx = 0, sy = 0, dx = 0, on = false, dec = false; const EDGE = 28;
+  const main = () => $('#main');
+  const can = () => ui.view && ui.view !== 'edit' && $('#modal').hidden && $('#drawer').hidden;
+  addEventListener('touchstart', e => { if (e.touches.length !== 1 || !can()) return; const t = e.touches[0]; if (t.clientX > EDGE) return; sx = t.clientX; sy = t.clientY; dx = 0; on = true; dec = false; }, {passive: true});
+  addEventListener('touchmove', e => {
+    if (!on) return; const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
+    if (!dec) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; dec = true; if (Math.abs(my) > Math.abs(mx) || mx < 0) { on = false; return; } document.body.classList.add('swb'); }
+    dx = Math.max(0, mx); const m = main(); m.style.transform = `translateX(${dx}px)`; m.style.boxShadow = '-8px 0 24px rgba(0,0,0,.18)';
+    document.body.style.setProperty('--swb', Math.min(1, dx / innerWidth));
+  }, {passive: true});
+  const end = () => {
+    if (!on) return; on = false; const m = main(); if (!dec) return;
+    const go = dx > Math.min(110, innerWidth * .3);
+    m.style.transition = 'transform .2s ease-out'; m.style.transform = go ? `translateX(${innerWidth}px)` : '';
+    setTimeout(() => { m.style.transition = ''; m.style.transform = ''; m.style.boxShadow = ''; document.body.classList.remove('swb'); if (go) { ui.view = null; ui.dm = null; render(); } }, 200);
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+})();
 
 /* ---------- QR za povezivanje drugog telefona ---------- */
 const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

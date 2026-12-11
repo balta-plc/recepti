@@ -137,6 +137,8 @@ input[type=search],#q{background:var(--card);box-shadow:var(--shadow);border-rad
 .di i{font-style:normal;margin-left:auto;background:var(--accent);color:var(--accentfg);border-radius:10px;font-size:11.5px;padding:1px 7px}.di i.w{background:var(--warn)}
 .dsec{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:800;margin:16px 12px 6px}
 .qrb{width:230px;height:230px;margin:4px auto 14px;background:#fff;border-radius:20px;padding:10px;display:grid;place-items:center}.qrb svg{width:100%;height:100%}
+body.swb{background:var(--line)}body.swb #main{background:var(--bg);min-height:100vh}
+#main{will-change:auto}
 @keyframes shUp{from{transform:translateY(40px);opacity:.5}}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}.dp,.dbk{transition:none}}
 @media print{
