@@ -1,4 +1,4 @@
-const V = 'recepti-v16';
+const V = 'recepti-v17';
 const IMG = 'img-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
@@ -30,7 +30,7 @@ async function imgFirst(req) {
     try {
       const u = new URL(req.url);
       if (/themealdb\.com$/.test(u.hostname)) {
-        const r2 = await fetch('https://images.weserv.nl/?w=400&url=' + encodeURIComponent(u.hostname + u.pathname.replace(/\/preview$/, '')));
+        const r2 = await fetch('https://images.weserv.nl/?w=400&url=' + encodeURIComponent(u.hostname + u.pathname.replace(/\/(preview|medium)$/, '')));
         if (r2 && r2.ok) { c.put(req, r2.clone()); return r2; }
       }
     } catch {}
@@ -41,5 +41,5 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
   if (u.origin === location.origin) e.respondWith(swr(e));
-  else if (/\.(jpe?g|png|webp)(\/preview)?$/i.test(u.pathname)) e.respondWith(imgFirst(e.request));
+  else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e.request));
 });

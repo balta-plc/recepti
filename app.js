@@ -166,6 +166,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = fals
 function modal(html) { const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
 function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 const img = u => u ? `style="background-image:url('${esc(u)}')"` : '';
+const smallImg = u => u ? String(u).replace(/\/(1280|960)px-/, '/500px-') : u; // za male kartice ne treba puna slika
 const recipe = id => S.recipes.find(r => r.id === id);
 const lines = r => (r.ingredients || '').split('\n').map(s => s.trim()).filter(Boolean);
 const isHead = s => /^#/.test(s) || /:$/.test(s);
@@ -306,18 +307,20 @@ function allTags() { const t = new Set(); S.recipes.forEach(r => (r.tags || []).
 const BURG = '<button class="burg" data-a="menu" aria-label="Meni"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>';
 const hdr = (title, right = '') => `<div class="hdr">${BURG}<h1>${title}</h1>${right}</div>`;
 function heroPick() {
-  if (ui.q.trim() || ui.filter !== 'all' || S.recipes.length < 3) return null;
+  if (ui.q.trim() || ui.filter !== 'all') return null;
   const withImg = S.recipes.filter(r => r.img), favs = withImg.filter(r => r.fav), pool = favs.length ? favs : withImg;
   if (!pool.length) return null;
   return pool[new Date().getDate() % pool.length];
 }
 function vRecipes() {
-  const tags = allTags();
-  return `${hdr('Šta danas<br>kuhamo?', `<button class="burg" data-a="rand" aria-label="Šta da kuham?">🎲</button>`)}
-  ${expiring().length ? `<button class="warnbox" data-a="cooksoon">⏰ Uskoro ističe: ${expiring().slice(0, 3).map(i => esc(i.name)).join(', ')}${expiring().length > 3 ? '…' : ''} · Šta skuhati →</button>` : ''}
+  const tags = allTags(), h = heroPick(), soon = expiring();
+  const dice = `<button class="burg" data-a="rand" aria-label="Šta da kuham?">🎲</button>`;
+  const top = h ? `<div class="cover" ${img(h.img)}><button class="ct" data-a="open" data-id="${h.id}"><b>${esc(h.title)}</b><span>${['Recept dana', h.time ? esc(h.time) + ' min' : '', esc(baseChip(h))].filter(Boolean).join(', ')}</span></button><div class="ov">${BURG}<span class="sp"></span>${dice}</div></div><div class="pane home">` : hdr('Šta danas<br>kuhamo?', dice);
+  return `${top}
+  ${soon.length ? `<button class="warnbox" data-a="cooksoon">⏰ Uskoro ističe: ${soon.slice(0, 3).map(i => esc(i.name)).join(', ')}${soon.length > 3 ? '…' : ''}. Šta skuhati?</button>` : ''}
   <div class="field"><input id="q" type="search" aria-label="Pretraži recepte" placeholder="Pretraži recepte" value="${esc(ui.q)}"></div>
   <div class="scrollx"><button class="chip ${ui.filter==='all'?'on':''}" data-a="flt" data-id="all">Sve</button><button class="chip ${ui.filter==='fav'?'on':''}" data-a="flt" data-id="fav">♥ Favoriti</button>${tags.map(t => `<button class="chip ${ui.filter===t?'on':''}" data-a="flt" data-id="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-  <div id="rgrid">${recipeGrid()}</div>
+  <div id="rgrid">${recipeGrid()}</div>${h ? '</div>' : ''}
   <button class="fab" data-a="addmenu" aria-label="Dodaj recept">+</button>`;
 }
 function recipeGrid() {
@@ -326,10 +329,7 @@ function recipeGrid() {
   if (!S.recipes.length) return `<div class="empty"><b>📖</b>Još nema recepata.<br>Dodaj svoj dugmetom + ili pogledaj tab „Otkrij“.</div>`;
   if (!list.length) return `<div class="empty">Ništa nije nađeno.</div>`;
   const h = heroPick(), rest = h ? list.filter(r => r.id !== h.id) : list;
-  return (h ? `<button class="feat" data-a="open" data-id="${h.id}" ${img(h.img)}><span class="fx"><small>${['Preporuka dana', h.time ? esc(h.time) + ' min' : '', h.rating ? '★' + h.rating : ''].filter(Boolean).join(' · ')}</small><b>${esc(h.title)}</b></span></button><div class="sec">Svi recepti</div>` : '') +
-  `<div class="grid">${rest.map(r => `<button class="card" data-a="open" data-id="${r.id}">
-    <div class="im" ${img(r.img)}>${r.img ? '' : '🍽️'}</div><div class="t">${r.fav ? '♥ ' : ''}${esc(r.title)}</div>
-    <div class="m">${[r.time ? esc(r.time) + ' min' : '', esc(baseChip(r)), r.rating ? '★' + r.rating : ''].filter(Boolean).join(' · ')}</div></button>`).join('')}</div>`;
+  return `<div class="rlist">${rest.map(r => `<button class="rrow" data-a="open" data-id="${r.id}"><span class="im" ${img(r.img)}>${r.img ? '' : '🍽️'}</span><span class="sp"><b>${r.fav ? '♥ ' : ''}${esc(r.title)}</b><small>${[r.time ? esc(r.time) + ' min' : '', esc(baseChip(r)), r.rating ? '★' + r.rating : ''].filter(Boolean).join(', ')}</small></span></button>`).join('')}</div>`;
 }
 function scaleBox(r) {
   const t = ui.tg;
@@ -513,13 +513,13 @@ async function runSearch(card, mcard, mok) {
 async function fillDiscover() {
   const cat = ui.cat; if (!$('#dgrid')) return;
   await ensureBlocked();
-  const card =(a, id, im, t, m) => `<button class="card" data-a="${a}" data-id="${id}"><div class="im" ${img(im)}></div><div class="t">${esc(t)}</div>${m ? `<div class="m">${esc(m)}</div>` : ''}</button>`;
+  const card =(a, id, im, t, m) => `<button class="card" data-a="${a}" data-id="${id}"><div class="im" ${img(smallImg(im))}></div><div class="t">${esc(t)}</div>${m ? `<div class="m">${esc(m)}</div>` : ''}</button>`;
   if (cat === 'POP') {
     const own = POPULAR.map((m, i) => card('popen', i, m.img, m.title, m.area));
-    const rest = POP_MEALS.filter(([id, t]) => okMeal(id, t)).map(([id, t, f]) => card('dopen', id, MEAL_IMG + f + '/preview', t, ''));
+    const rest = POP_MEALS.filter(([id, t]) => okMeal(id, t)).map(([id, t, f]) => card('dopen', id, MEAL_IMG + f + '/medium', t, ''));
     $('#dgrid').innerHTML = `<div class="grid">${own.concat(rest).join('')}</div>`; ensureBlocked(); return;
   }
-  const mcard = m => m._dj ? (cache['dj:' + m._dj] = m._r, card('djopen', m._dj, m.strMealThumb, m.strMeal, m.strArea)) : card('dopen', m.idMeal, m.strMealThumb + '/preview', m.strMeal, '');
+  const mcard = m => m._dj ? (cache['dj:' + m._dj] = m._r, card('djopen', m._dj, m.strMealThumb, m.strMeal, m.strArea)) : card('dopen', m.idMeal, m.strMealThumb + '/medium', m.strMeal, '');
   const mok = m => okMeal(m.idMeal, m.strMeal) && !(m._ing && badText(m._ing));
   if (cat === 'BALKAN') {
     const own = BALKAN.map((b, i) => [b, i]).filter(([b]) => !badText(b.title + ' ' + b.ingredients)).map(([b, i]) => card('bopen', i, b.img, b.title, b.area));
@@ -597,9 +597,9 @@ function resizeBlob(blob) {
   return new Promise((ok, no) => {
     const u = URL.createObjectURL(blob), im = new Image();
     im.onload = () => {
-      const k = Math.min(1, 600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      const k = Math.min(1, 1200 / Math.max(im.width, im.height)), c = document.createElement('canvas');
       c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .7));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .82));
     };
     im.onerror = () => { URL.revokeObjectURL(u); no(); }; im.src = u;
   });
@@ -741,6 +741,8 @@ async function settingsSheet() {
   modal(`<h3>Postavke</h3><button class="btn s" style="margin-top:0" data-a="export">⬆︎ Spremi sigurnosnu kopiju</button>
   <label class="btn s">⬇︎ Vrati iz kopije<input id="impfile" type="file" accept=".json,application/json" hidden></label>
   <p class="muted" style="font-size:13px;line-height:1.45;margin-top:10px">Bez sinhronizacije su podaci samo na ovom telefonu. Povremeno spremi kopiju (npr. u iCloud Drive).</p><p class="muted" id="stor" style="font-size:12px;margin-top:8px"></p>
+  <div class="sec">Slike</div>
+  <button class="btn s" style="margin-top:0" data-a="imgup">Izoštri slike spremljenih recepata</button>
   <div class="sec">Izgled</div>
   <div class="chips">${[['auto','Automatski'],['light','Svijetla'],['dark','Tamna']].map(([k, n]) => `<button class="chip ${(S.prefs.theme || 'auto') === k ? 'on' : ''}" data-a="theme" data-id="${k}">${n}</button>`).join('')}</div>
   <div class="chips">${[['m','Normalan tekst'],['l','Veći'],['xl','Najveći']].map(([k, n]) => `<button class="chip ${(S.prefs.fs || 'm') === k ? 'on' : ''}" data-a="fs" data-id="${k}">${n}</button>`).join('')}</div>
@@ -985,6 +987,27 @@ async function hardRefresh() {
   document.addEventListener('touchend', () => { if (!on) return; on = false; const go = pull >= 80; ind.style.opacity = 0; ind.style.marginTop = '0'; pull = 0; if (go) hardRefresh(); }, {passive:true});
 })();
 
+/* ---------- oštrije slike za recepte spremljene iz Otkrij ---------- */
+async function upgradeImages() {
+  const list = S.recipes.filter(r => r.mid && !String(r.mid).startsWith('dj:'));
+  if (!list.length) { toast('Nema recepata spremljenih iz Otkrij'); return; }
+  if (!confirm(`Zamijeniti slike na receptima spremljenim iz Otkrij (${list.length}) oštrijim? Ako si nekom od njih sam promijenio sliku, i ta će se zamijeniti.`)) return;
+  closeModal(); let n = 0;
+  for (let k = 0; k < list.length; k++) {
+    const r = list[k], mid = String(r.mid); let url = '';
+    toast(`Slike: ${k + 1} od ${list.length}`);
+    try {
+      if (mid.startsWith('bal:')) url = (BALKAN.find(b => b.title === r.title) || BALKAN[+mid.slice(4)] || {}).img;
+      else if (mid.startsWith('pop:')) url = (POPULAR[+mid.slice(4)] || {}).img;
+      else if (/^\d+$/.test(mid)) url = (((await getJSON(API + 'lookup.php?i=' + mid, 1)).meals || [])[0] || {}).strMealThumb;
+    } catch {}
+    if (!url) continue;
+    const d = await localize(url);
+    if (d && d.startsWith('data:')) { r.img = d; n++; save(); }
+  }
+  render(); toast(`Gotovo, zamijenjeno slika: ${n} od ${list.length}`);
+}
+
 /* ---------- događaji ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t) { if (e.target.id === 'modal') closeModal(); return; }
@@ -1087,6 +1110,7 @@ document.addEventListener('click', async e => {
     case 'wake': if (ui.wakeOn) { ui.wakeOn = false; try { ui.wake && ui.wake.release(); } catch {} ui.wake = null; } else { ui.wakeOn = true; await wakeReq(); if (!ui.wakeOn) toast('Ovo nije podržano na ovom telefonu'); } render(); break;
     case 'settings': settingsSheet(); break;
     case 'export': exportData(); break;
+    case 'imgup': upgradeImages(); break;
     case 'popen': { const m = POPULAR[+id]; ui.dm = {id:'pop:' + id, title:m.title, img:m.img, cat:m.cat, area:m.area, ingredients:m.ingredients, steps:m.steps, rec:m.rec}; go('dmeal'); break; }
     case 'rate': { const r = recipe(ui.id); r.rating = r.rating === +id ? 0 : +id; save(); render(); break; }
     case 'cooked': { const r = recipe(id); (r.cooked = r.cooked || []).push(dkey(new Date())); save(); render(); toast('Zabilježeno'); break; }
