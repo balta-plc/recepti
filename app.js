@@ -147,6 +147,7 @@ function normalize(s) {
   const o = {stock:Array.isArray(s.stock) ? s.stock : [], recipes:Array.isArray(s.recipes) ? s.recipes : [], shop:Array.isArray(s.shop) ? s.shop : [], plan:s.plan && typeof s.plan === 'object' ? s.plan : {},
     tr:s.tr && typeof s.tr === 'object' ? s.tr : {}, pantry:Array.isArray(s.pantry) ? s.pantry : [], templates:Array.isArray(s.templates) ? s.templates : [], prefs:s.prefs && typeof s.prefs === 'object' ? s.prefs : {}};
   o.learned = s.learned && typeof s.learned === 'object' ? s.learned : {};
+  o.codes = s.codes && typeof s.codes === 'object' ? s.codes : {}; // barkod -> naziv i količina
   o.aisleV = s.aisleV || 0;
   if (o.pantry.length) { o.pantry.forEach(n => o.stock.push({id:uid(), name:n, exp:'', added:''})); o.pantry = []; } // bivši špajz ide u zalihe
   if (o.aisleV < 7) { o.aisleV = 7; [o.shop, o.stock].forEach(l => l.forEach(i => { if (i.name) i.aisle = o.learned[i.name.toLowerCase().trim()] || aisleOf(i.name); })); }
@@ -164,8 +165,8 @@ const cache = {};
 
 /* ---------- pomoćne ---------- */
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
-function modal(html) { const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
-function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function modal(html) { scanStop(); const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
+function closeModal() { scanStop(); $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 const img = u => u ? `style="background-image:url('${esc(u)}')"` : '';
 const smallImg = u => u ? String(u).replace(/\/(1280|960)px-/, '/500px-') : u; // za male kartice ne treba puna slika
 const recipe = id => S.recipes.find(r => r.id === id);
@@ -875,6 +876,101 @@ const expiring = (n = 3) => S.stock.filter(i => { const d = daysLeft(i.exp); ret
 // mjesto u kuhinji se samo prikazuje (izvodi se iz vrste namirnice), podaci se ne mijenjaju
 const LOCS = [['all','Sve'],['fridge','🧊 Frižider'],['freezer','❄️ Zamrzivač'],['pantry','🥫 Špajz']];
 const locOf = i => { const a = stockType(i); return a === 'frozen' ? 'freezer' : ['meat','fish','dairy','produce'].includes(a) ? 'fridge' : 'pantry'; };
+/* ---------- skeniranje barkoda ----------
+   Kod se čita na telefonu (barcode-detector, MIT). Naziv dolazi iz besplatne baze Open Food Facts;
+   ono što baza nema upišeš jednom i aplikacija to pamti uz barkod. */
+const BAR = '<svg class="bar" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>';
+const SC = {stream:null, on:false, hold:false, last:'', seen:0, det:null, run:0};
+const eanOk = c => /^(\d{8}|\d{12,13})$/.test(c) && [...c].reverse().reduce((a, d, i) => a + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
+const inStoreCode = c => c.length === 13 && /^(2|02)/.test(c); // vagana roba: ostatak broja je težina ili cijena
+const codeKey = c => { c = c.length === 12 ? '0' + c : c; return inStoreCode(c) ? c.slice(0, 7) + '*' : c; };
+// vrste iz baze -> naziv kod nas; u bazi vrste idu od opšte ka užoj, pa se gleda od kraja
+const OFF_CAT = Object.fromEntries(`greek-style-yogurts=Grčki jogurt|skyrs=Skyr|yogurts=Jogurt|kefirs=Kefir|plant-based-milk-alternatives=Biljno mlijeko|oat-based-drinks=Zobeno mlijeko|soy-based-drinks=Sojino mlijeko|almond-based-drinks=Bademovo mlijeko|coconut-milks=Kokosovo mlijeko|milks=Mlijeko|butters=Maslac|margarines=Margarin|sour-creams=Kiselo vrhnje|creams=Vrhnje|cottage-cheeses=Zrnati sir|mozzarella=Mozzarella|feta=Feta sir|cream-cheeses=Krem sir|mascarpone=Mascarpone|ricotta=Ricotta|gouda=Gauda|emmentaler=Ementaler|parmigiano-reggiano=Parmezan|grana-padano=Parmezan|cheeses=Sir|chicken-eggs=Jaja|eggs=Jaja|prosciutti=Pršut|hams=Šunka|salami=Salama|frankfurter-sausages=Hrenovke|sausages=Kobasica|bacon=Slanina|pates=Pašteta|chicken-breasts=Pileća prsa|chickens=Piletina|turkeys=Puretina|beef=Junetina|pork=Svinjetina|ground-meats=Mljeveno meso|smoked-salmons=Dimljeni losos|salmons=Losos|tunas=Tuna|sardines=Sardine|mackerels=Skuša|shrimps=Škampi|spaghetti=Špagete|gnocchi=Njoki|pastas=Tjestenina|basmati-rices=Basmati riža|rices=Riža|corn-semolinas=Palenta|couscous=Kuskus|cereal-semolinas=Griz|toasts=Tost|tortillas=Tortilje|breads=Hljeb|flours=Brašno|brown-sugars=Smeđi šećer|sugars=Šećer|salts=So|honeys=Med|jams=Džem|hazelnut-spreads=Krem od lješnjaka|chocolate-spreads=Čokoladni namaz|peanut-butters=Kikiriki maslac|chocolates=Čokolada|biscuits=Keks|crisps=Čips|candies=Bombone|mueslis=Musli|granolas=Granola|oat-flakes=Zobene pahuljice|rolled-oats=Zobene pahuljice|corn-flakes=Kukuruzne pahuljice|breakfast-cereals=Žitarice|coffees=Kafa|teas=Čaj|waters=Voda|colas=Cola|iced-teas=Ledeni čaj|orange-juices=Sok od narandže|apple-juices=Sok od jabuke|fruit-juices=Voćni sok|beers=Pivo|wines=Vino|olive-oils=Maslinovo ulje|sunflower-oils=Suncokretovo ulje|vegetable-oils=Ulje|balsamic-vinegars=Balzamični ocat|vinegars=Ocat|ketchup=Kečap|mayonnaises=Majoneza|mustards=Senf|pestos=Pesto|tomato-pastes=Koncentrat paradajza|tomato-sauces=Umak od paradajza|tomato-purees=Pasirani paradajz|canned-tomatoes=Pelati|kidney-beans=Crveni grah|beans=Grah|chickpeas=Slanutak|lentils=Leća|canned-sweet-corn=Kukuruz u konzervi|sweet-corn=Kukuruz|green-peas=Grašak|olives=Masline|gherkins=Kiseli krastavci|ajvar=Ajvar|hummus=Humus|ice-creams=Sladoled|pizzas=Pizza|walnuts=Orasi|hazelnuts=Lješnjaci|almonds=Bademi|peanuts=Kikiriki|cashew-nuts=Indijski oraščići|dates=Datule|raisins=Grožđice|puddings=Puding|tofu=Tofu|yeasts=Kvasac|baking-powders=Prašak za pecivo|french-fries=Pomfrit`.split('|').map(x => x.split('=')));
+function offName(p) {
+  const own = ['sl', 'bs', 'hr', 'sr'].map(l => p['product_name_' + l]).find(Boolean), c = [...(p.categories_tags || [])].reverse();
+  for (const t of c) { const n = OFF_CAT[t.replace(/^en:/, '')]; if (n) return n; }
+  return String(own || p.product_name || '').trim();
+}
+function offQty(p) {
+  const q = +p.product_quantity, u = p.product_quantity_unit; if (!(q > 0) || (u !== 'g' && u !== 'ml')) return '';
+  const [n, v] = showQty(q, u); return String(Math.round(n * 1000) / 1000).replace('.', ',') + ' ' + v;
+}
+async function lookupCode(code) {
+  const key = codeKey(code), m = S.codes[key]; if (m) return {st:'mem', n:m.n, q:inStoreCode(code) ? '' : m.q};
+  if (inStoreCode(code)) return {st:'store'};
+  try {
+    const x = await fetchT('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?product_type=all&fields=product_name,product_name_sl,product_name_bs,product_name_hr,product_name_sr,brands,product_quantity,product_quantity_unit,categories_tags', {}, 9000);
+    if (x.status === 404) return {st:'none'}; if (!x.ok) return {st:'net'};
+    const p = (await x.json()).product || {}, n = offName(p); if (!n) return {st:'none'};
+    return {st:'ok', n, q:offQty(p), full:[p.product_name_sl || p.product_name, (p.brands || '').split(',')[0]].filter(Boolean).join(', ')};
+  } catch { return {st:'net'}; }
+}
+let scanLib;
+const loadScan = () => scanLib = scanLib || new Promise((ok, no) => {
+  const e = document.createElement('script'); e.src = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js'; e.crossOrigin = 'anonymous';
+  e.integrity = 'sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof'; e.onload = ok; e.onerror = () => { scanLib = null; e.remove(); no(new Error('scanlib')); }; document.head.append(e);
+}).then(() => {
+  const B = window.BarcodeDetectionAPI; B.prepareZXingModule({overrides:{locateFile:(p, pre) => p.endsWith('.wasm') ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/reader/' + p : pre + p}});
+  SC.det = new B.BarcodeDetector({formats:['ean_13', 'ean_8', 'upc_a']});
+});
+async function readCode(src) { await loadScan(); const l = [...new Set((await SC.det.detect(src)).map(x => x.rawValue).filter(eanOk))]; return l.length === 1 ? l[0] : ''; } // dva različita broja = nesigurno, čitaj opet
+function camFrame(v) { // samo vidljivi dio slike, uvećan: nakrivljeni i sitni barkodovi se tako čitaju pouzdano
+  const b = $('#cam').getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, k = b.width && b.height ? b.width / b.height : 1.2;
+  const w = Math.min(vw, vh * k), h = Math.min(vh, vw / k), z = Math.min(2, 1800 / w), c = SC.cv = SC.cv || document.createElement('canvas');
+  c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d', {willReadFrequently:true}).drawImage(v, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, c.width, c.height); return c;
+}
+const scanMsg = t => { if ($('#scmsg')) $('#scmsg').textContent = t; };
+function scanStop() { SC.on = false; SC.run++; if (SC.stream) SC.stream.getTracks().forEach(t => t.stop()); SC.stream = null; }
+async function scanSheet() {
+  modal(`<h3>Skeniraj barkod</h3><div class="cam" id="cam"><video id="cv" playsinline muted autoplay></video><i></i></div><p id="scmsg" class="muted" role="status">Pokrećem kameru…</p><div id="scres"></div>
+    <div id="scman"><form id="codeform" class="row field"><input id="codein" inputmode="numeric" aria-label="Broj barkoda" placeholder="ili upiši broj ispod crtica" autocomplete="off"><button class="btn addb">OK</button></form>
+    <label class="btn s">📷 Uslikaj barkod<input id="codefile" type="file" accept="image/*" capture="environment" hidden></label></div><button class="btn s" data-a="closem">Gotovo</button>`);
+  Object.assign(SC, {hold:false, last:'', seen:0}); const run = SC.run, v = $('#cv');
+  const lib = loadScan().then(() => true, () => false);
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:'environment', width:{ideal:1920}, height:{ideal:1080}}});
+    if (run !== SC.run) { st.getTracks().forEach(t => t.stop()); return; }
+    SC.stream = st; v.srcObject = st; await v.play().catch(() => {});
+  } catch (e) {
+    if (run !== SC.run) return; $('#cam').hidden = true;
+    scanMsg(e && e.name === 'NotAllowedError' ? 'Kamera nije dozvoljena. Dozvoli je u postavkama telefona, ili ispod uslikaj barkod.' : 'Kamera nije dostupna. Uslikaj barkod ili upiši broj.'); return;
+  }
+  if (!await lib) { if (run === SC.run) scanMsg('Čitač se nije učitao (mreža?). Upiši broj ispod crtica.'); return; }
+  if (run !== SC.run) return;
+  if (!SC.hold) scanMsg('Uperi kameru u barkod.'); SC.on = true; let prev = '';
+  const tick = async () => {
+    if (run !== SC.run) return;
+    if (!SC.hold && v.readyState >= 2) {
+      let c = ''; try { c = await readCode(camFrame(v)); } catch {}
+      if (run !== SC.run) return;
+      if (c && c === SC.last) SC.seen = Date.now(); else if (SC.last && Date.now() - SC.seen > 1200) SC.last = ''; // isti proizvod tek kad ga skloniš
+      if (c && c !== SC.last && c === prev && !SC.hold) onCode(c); // dva ista čitanja zaredom
+      prev = c;
+    }
+    setTimeout(tick, 160);
+  };
+  tick();
+}
+async function onCode(code) {
+  SC.hold = true; SC.last = code; SC.seen = Date.now(); const run = SC.run; try { navigator.vibrate && navigator.vibrate(60); } catch {}
+  $('#cam').classList.add('off'); $('#scman').hidden = true; scanMsg('Tražim proizvod…');
+  const x = await lookupCode(code); if (run !== SC.run || !$('#scres')) return;
+  scanMsg({mem:'Ovaj proizvod već znam.', ok:x.full || '', none:'Baza nema ovaj proizvod. Upiši ga jednom i sljedeći put ću ga prepoznati.', store:'Ovo je barkod same trgovine (vagana roba). Upiši šta je i zapamtit ću.', net:'Ne mogu do baze (mreža). Upiši naziv i zapamtit ću ga.'}[x.st]);
+  const a = x.n ? aisleOf(x.n) : '', exp = SHELF[a] ? addDays(SHELF[a]) : '';
+  $('#scres').innerHTML = `<form id="scanform" data-key="${esc(codeKey(code))}"><div class="field"><label for="sc-n">Naziv</label><input id="sc-n" value="${esc(x.n || '')}" placeholder="npr. Mlijeko" autocomplete="off"></div>
+    <div class="two"><div class="field"><label for="sc-q">Količina</label><input id="sc-q" value="${esc(x.q || '')}" placeholder="npr. 500 g" autocomplete="off"></div><div class="field"><label for="sc-e">Rok${exp ? ' (procjena)' : ''}</label><input id="sc-e" type="date" value="${exp}"></div></div>
+    <button class="btn">＋ Dodaj u zalihe</button></form><button class="btn s" data-a="scanskip">Preskoči</button>`;
+  if (!x.n) $('#sc-n').focus();
+}
+function scanNext(msg) {
+  if (!$('#scres')) return; $('#scres').innerHTML = ''; $('#scman').hidden = false; $('#cam').classList.remove('off'); SC.seen = Date.now(); SC.hold = false; scanMsg(msg);
+}
+function scanAdd(key) {
+  const n = $('#sc-n').value.trim(), qv = $('#sc-q').value.trim(); if (!n) { $('#sc-n').focus(); return; }
+  const p = qv ? parseLine(qv + ' x') : null, b = p && p.qty != null ? toBase(p, 1) : null;
+  S.codes[key] = {n, q:qv}; stockAdd(n, b ? b.q : null, b ? b.u : '', $('#sc-e').value, aisleOf(n)); save(); ui.sq = ''; render();
+  scanNext(`✓ Dodano: ${n}. Skeniraj sljedeći.`);
+}
 const FOOD = [['🧻','toalet|papirnat|ubrus|maramic|salvet'],['🧼','sapun|deterdž|omekšiv|šampon'],['🍆','patlidž|patlidžan|jajčevec|melancan'],['🍨','sladoled'],['🧃','sok!|soka!|sokovi|džus|đus|nektar'],['🍺','pivo|piva!'],['🍷','vino|vina!'],['🥤','cola|kola!|coca|fanta|sprite|cockta|gazir'],['💧','voda|mineraln|radensk'],
   ['🫙','džem|đem|pekmez|marmelad|ajvar|pinđur|kiseli krastav|kisele krastav|kisela paprik|kisele paprik|turšij|slatko!'],['🍫','čokol|nutel|linolad|eurokrem|kakao'],['🍯','med!|meda!'],['🥜','kikirik|peanut|arašid'],
   ['🥛','mlijek|mleko|mleka|jogurt|kefir|vrhnj|pavlak|smetan|mileram'],['🧈','maslac|puter|putar|margarin|maslo'],['🥚','jaj'],['🧀','sir!|sira!|sirevi|kajmak|mozzarel|mozarel|feta|parmez|parmes|gauda|gouda|trapist|ementaler|mascarpone|ricotta|krem sir'],
@@ -892,11 +988,11 @@ function foodEmoji(i) {
 }
 function vStock() {
   return `${hdr('Zalihe')}
-  ${S.stock.length ? `<div class="row field"><input id="sq" type="search" aria-label="Pretraži zalihe" placeholder="Pretraži zalihe" autocomplete="off" value="${esc(ui.sq || '')}"><button class="btn addb" data-a="sadd" aria-label="Dodaj u zalihe">＋</button></div>` : ''}
+  ${S.stock.length ? `<div class="row field"><input id="sq" type="search" aria-label="Pretraži zalihe" placeholder="Pretraži zalihe" autocomplete="off" value="${esc(ui.sq || '')}"><button class="btn addb" data-a="scan" aria-label="Skeniraj barkod">${BAR}</button><button class="btn addb" data-a="sadd" aria-label="Dodaj u zalihe">＋</button></div>` : ''}
   <div id="slist">${stockList()}</div>`;
 }
 function stockList() {
-  if (!S.stock.length) return `<div class="empty"><b>🧊</b>Frižider je prazan.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div><button class="btn" data-a="sadd">＋ Dodaj namirnicu</button>`;
+  if (!S.stock.length) return `<div class="empty"><b>🧊</b>Frižider je prazan.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div><button class="btn" data-a="sadd">＋ Dodaj namirnicu</button><button class="btn s bari" data-a="scan">${BAR} Skeniraj barkod</button>`;
   const words = fold(ui.sq).split(' ').filter(Boolean), hit = i => { const n = fold(i.name); return words.every(w => n.includes(w)); };
   const loc = ui.loc || 'all', all = stockSorted().filter(hit), soon = expiring();
   const food = i => `<button class="food" data-a="sedit" data-id="${i.id}"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><b>${esc(i.name)}</b>${stockQty(i) ? `<small>${esc(stockQty(i))}</small>` : ''}${expBadge(i)}</button>`;
@@ -1193,6 +1289,8 @@ document.addEventListener('click', async e => {
     case 'sadd': modal(`<h3>Dodaj u zalihe</h3><form id="sform"><div class="field"><label for="sname">Namirnica i količina</label><input id="sname" placeholder="npr. 2 l mlijeka" autocomplete="off"></div>
         <div class="field"><label for="sexp">Rok trajanja</label><select id="sexp">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select></div><button class="btn">＋ Dodaj</button></form><button class="btn s" data-a="closem">Gotovo</button>`); $('#sname').focus(); break;
     case 'closem': closeModal(); break;
+    case 'scan': scanSheet(); break;
+    case 'scanskip': scanNext('Uperi kameru u sljedeći barkod.'); break;
     case 'norebuy': ui.gone = null; closeModal(); break;
     case 'rebuy': { const v = $('#rebuy').value.trim(), it = ui.gone; if (!v) { $('#rebuy').focus(); break; }
       const p = parseLine(v); addToShop([{p, f:1}], '');
@@ -1224,6 +1322,8 @@ document.addEventListener('submit', async e => {
   if (id === 'sform') {
     const v = $('#sname').value.trim(); if (!v) return; const d = +$('#sexp').value;
     const pl = parseLine(v), bq = pl.qty != null ? toBase(pl, 1) : null; stockAdd(pl.name, bq ? bq.q : null, bq ? bq.u : '', d ? addDays(d) : '', aisleOf(pl.name)); save(); ui.sq = ''; render(); toast(`U zalihama: ${pl.name}`); $('#sname').value = ''; $('#sname').focus(); }
+  if (id === 'codeform') { const c = $('#codein').value.replace(/\D/g, ''); if (!eanOk(c)) { scanMsg('Taj broj nije ispravan. Provjeri cifre ispod crtica (8 ili 13).'); return; } $('#codein').value = ''; onCode(c); }
+  if (id === 'scanform') scanAdd(e.target.dataset.key);
   if (id === 'cform') {
     $('#cin').value.split(',').map(x => x.trim()).filter(Boolean).forEach(x => ui.extra.push(x)); render(); $('#cin').focus(); }
   if (id === 'imgform') { $('#imgres').innerHTML = '<div class="spin">Tražim…</div>'; runImgSearch($('#imgq').value); }
@@ -1238,6 +1338,10 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'note') { const r = recipe(ui.id); if (r) { r.note = e.target.value; save(); } }
   if (e.target.id === 'file' && e.target.files[0]) {
     readForm(); try { ui.draft.img = await resizeBlob(e.target.files[0]); render(); } catch { toast('Slika se ne može učitati'); }
+  }
+  if (e.target.id === 'codefile' && e.target.files[0]) {
+    const f = e.target.files[0]; e.target.value = ''; scanMsg('Čitam sliku…');
+    try { const c = await readCode(await createImageBitmap(f)); if (c) onCode(c); else scanMsg('Na slici ne vidim barkod. Uslikaj ga bliže i ravno.'); } catch { scanMsg('Čitač se nije učitao. Upiši broj ispod crtica.'); }
   }
   if (e.target.id === 'impfile' && e.target.files[0]) {
     try {
