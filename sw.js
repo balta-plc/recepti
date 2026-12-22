@@ -1,4 +1,4 @@
-const V = 'recepti-v18';
+const V = 'recepti-v19';
 const IMG = 'img-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
@@ -42,4 +42,5 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin === location.origin) e.respondWith(swr(e));
   else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e.request));
+  else if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(imgFirst(e.request)); // slova rade i bez interneta
 });
