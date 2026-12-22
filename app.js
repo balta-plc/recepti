@@ -872,18 +872,24 @@ const expiring = (n = 3) => S.stock.filter(i => { const d = daysLeft(i.exp); ret
 const LOCS = [['all','Sve'],['fridge','🧊 Frižider'],['freezer','❄️ Zamrzivač'],['pantry','🥫 Špajz']];
 const locOf = i => { const a = stockType(i); return a === 'frozen' ? 'freezer' : ['meat','fish','dairy','produce'].includes(a) ? 'fridge' : 'pantry'; };
 function vStock() {
-  const loc = ui.loc || 'all', all = stockSorted(), items = loc === 'all' ? all : all.filter(i => locOf(i) === loc), soon = expiring();
+  return `${hdr('Zalihe')}
+  ${S.stock.length ? `<div class="field"><input id="sq" type="search" aria-label="Pretraži zalihe" placeholder="Pretraži zalihe" autocomplete="off" value="${esc(ui.sq || '')}"></div>` : ''}
+  <div id="slist">${stockList()}</div>`;
+}
+function stockList() {
+  const words = S.stock.length ? fold(ui.sq).split(' ').filter(Boolean) : [], hit = i => { const n = fold(i.name); return words.every(w => n.includes(w)); };
+  const loc = ui.loc || 'all', all = stockSorted().filter(hit), items = loc === 'all' ? all : all.filter(i => locOf(i) === loc), soon = expiring();
   const row = i => `<button class="item" data-a="sedit" data-id="${i.id}"><span class="sp"><span class="tx">${esc(i.name)}</span>${stockQty(i) ? `<small class="muted" style="display:block;font-size:12px">${esc(stockQty(i))}</small>` : ''}</span>${expBadge(i)}</button>`;
   const groups = AISLES.map(([k, e, n]) => [e, n, items.filter(i => stockType(i) === k)]).filter(g => g[2].length);
-  return `${hdr('Zalihe')}
-  <div class="scrollx tabsx">${LOCS.map(([k, n]) => `<button class="chip ${loc === k ? 'on' : ''}" data-a="sloc" data-id="${k}">${n}${k === 'all' ? '' : ` <small>${all.filter(i => locOf(i) === k).length}</small>`}</button>`).join('')}</div>
-  ${soon.length ? `<div class="warnbox">⏰ Prvo potroši: ${soon.slice(0, 4).map(i => esc(i.name)).join(', ')}${soon.length > 4 ? '…' : ''}</div>` : ''}
+  return `<div class="scrollx tabsx">${LOCS.map(([k, n]) => `<button class="chip ${loc === k ? 'on' : ''}" data-a="sloc" data-id="${k}">${n}${k === 'all' ? '' : ` <small>${all.filter(i => locOf(i) === k).length}</small>`}</button>`).join('')}</div>
+  ${words.length ? '' : `${soon.length ? `<div class="warnbox">⏰ Prvo potroši: ${soon.slice(0, 4).map(i => esc(i.name)).join(', ')}${soon.length > 4 ? '…' : ''}</div>` : ''}
   <button class="btn" style="margin-top:0" data-a="cook">🍳 Šta mogu skuhati od ovoga?</button>
   <form id="sform" class="field"><input id="sname" placeholder="Šta imaš? npr. 2 l mlijeka" aria-label="Nova namirnica" autocomplete="off">
-    <div class="row" style="margin-top:8px"><select id="sexp" aria-label="Rok trajanja">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></div></form>
+    <div class="row" style="margin-top:8px"><select id="sexp" aria-label="Rok trajanja">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></div></form>`}
   ${groups.map(([e, n, it]) => `<div class="sec">${e} ${n} (${it.length})</div>${it.map(row).join('')}`).join('')}
   ${all.length && !items.length ? `<div class="empty">Ovdje trenutno nema ništa.</div>` : ''}
-  ${!all.length ? `<div class="empty"><b>🧊</b>Zalihe su prazne.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div>` : ''}`;
+  ${words.length && !all.length ? `<div class="empty"><b>🔍</b>Nemaš „${esc(ui.sq.trim())}“ u zalihama.</div>` : ''}
+  ${!S.stock.length ? `<div class="empty"><b>🧊</b>Zalihe su prazne.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div>` : ''}`;
 }
 const STOP = new Set('svjez svjeza svjezi sitno nasjeckan nasjeckana nasjeckani mljeven mljevena mljeveni sobne temperature mala mali velika veliki srednja srednji kom komad komada slatki slatkog oko malo par prstohvat zlica zlice zlicica zlicice salica ukusu prema sok fresh large small chopped sliced diced ground finely cut into pieces the and for with'.split(' '));
 const SYN = [[/^pile/, 'pile'], [/^krumpir/, 'krompir'], [/^rajcic/, 'paradaj'], [/^kruh/, 'hljeb'], [/^mleko/, 'mlijek'], [/^kupus/, 'kupus'], [/^jaj/, 'jaj'], [/^chicken/, 'pile'], [/^potato/, 'krompir'], [/^egg/, 'jaj'], [/^milk/, 'mlijek'], [/^onion/, 'luk'], [/^garlic/, 'cesnja']];
@@ -1155,7 +1161,15 @@ document.addEventListener('click', async e => {
       const was = stockType(it); it.name = $('#se-name').value.trim() || it.name; it.exp = $('#se-exp').value; it.aisle = $('#se-type').value; if (it.aisle !== was) learnAisle(it.name, it.aisle);
       if (!qv) { it.q = null; it.u = ''; } else { const p = parseLine(qv + ' x'); if (p.qty != null) { const b = toBase(p, 1); it.q = b.q; it.u = b.u; } }
       save(); closeModal(); render(); break; }
-    case 'sdel': S.stock = S.stock.filter(x => x.id !== id); save(); closeModal(); render(); break;
+    case 'sdel': { const it = S.stock.find(x => x.id === id); if (!it) { closeModal(); break; }
+      S.stock = S.stock.filter(x => x.id !== id); save(); render(); ui.gone = it;
+      modal(`<h3>Uklonjeno iz zaliha</h3><div class="field"><label for="rebuy">Dodati na listu za kupovinu?</label><input id="rebuy" value="${esc([stockQty(it), it.name].filter(Boolean).join(' '))}" autocomplete="off"></div>
+        <button class="btn" data-a="rebuy">🛒 Dodaj na listu</button><button class="btn s" data-a="norebuy">Ne treba</button>`); break; }
+    case 'norebuy': ui.gone = null; closeModal(); break;
+    case 'rebuy': { const v = $('#rebuy').value.trim(), it = ui.gone; if (!v) { $('#rebuy').focus(); break; }
+      const p = parseLine(v); addToShop([{p, f:1}], '');
+      if (it && it.aisle && p.name.toLowerCase() === it.name.toLowerCase()) { S.shop.forEach(x => { if (!x.done && x.name.toLowerCase() === p.name.toLowerCase()) x.aisle = it.aisle; }); save(); }
+      ui.gone = null; closeModal(); render(); toast(`Na listi za kupovinu: ${p.name}`); break; }
     case 'one2stock': { const i = S.shop.find(x => x.id === id); if (i) { moveToStock([i]); render(); toast(`U zalihama: ${i.name}`); } break; }
     case 'shop2stock': { const done = S.shop.filter(i => i.done); if (!done.length) break; moveToStock(done); render(); toast(`Prebačeno u zalihe: ${done.length} (rokovi su procjena, provjeri ih)`); break; }
     case 'sysql': try { await navigator.clipboard.writeText(SY_SQL); toast('SQL kopiran'); } catch { prompt('Kopiraj SQL:', SY_SQL); } break;
@@ -1172,6 +1186,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'q') { ui.q = el.value; $('#rgrid').innerHTML = recipeGrid(); }
+  else if (el.id === 'sq') { ui.sq = el.value; ui.loc = 'all'; $('#slist').innerHTML = stockList(); }
   else if (el.dataset.t && ui.tg) { ui.tg.pan[el.dataset.t] = el.value; refreshScale(false); }
 });
 document.addEventListener('submit', async e => {
