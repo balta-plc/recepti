@@ -1,4 +1,4 @@
-const V = 'recepti-v24';
+const V = 'recepti-v25';
 const IMG = 'img-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
@@ -40,8 +40,9 @@ async function imgFirst(req) {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
+  if (/\/govor\//.test(u.pathname)) return; // model za govor čuva asr.js
   if (u.origin === location.origin) e.respondWith(swr(e));
   else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e.request));
-  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector|zxing-wasm|onnxruntime-web)@/.test(u.pathname)) e.respondWith(imgFirst(e.request)); // čitač barkoda
+  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector|zxing-wasm)@/.test(u.pathname)) e.respondWith(imgFirst(e.request)); // čitač barkoda
   else if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(imgFirst(e.request)); // slova rade i bez interneta
 });

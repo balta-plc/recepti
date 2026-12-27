@@ -1,9 +1,7 @@
 /* Prepoznavanje govora na samom telefonu (radi u pozadinskoj niti). Snimak nikad ne napušta uređaj.
-   Model: NVIDIA stt_hr_fastconformer_hybrid_large_pc (CC-BY-4.0), ONNX: OpenVoiceOS-Model-Exports. */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-const HUB = 'https://huggingface.co/OpenVoiceOS-Model-Exports/stt_hr_fastconformer_hybrid_large_pc_onnx/resolve/9f65d0e57edb24dba08d02635aa04ea091c345d9/';
-const CACHE = 'img-asr-1'; // „img-“: ostaje i kad se aplikacija ažurira
-const SIZE = 131255950;
+   Model: NVIDIA stt_hr_fastconformer_hybrid_large_pc (CC-BY-4.0), ONNX: OpenVoiceOS-Model-Exports, prilagođeno (vidi govor/README.md). */
+const DIR = 'govor/', CACHE = 'img-asr-2'; // „img-“: ostaje i kad se aplikacija ažurira
+const SIZE = 131255950, PART = 8 * 1024 * 1024, PARTS = Math.ceil(SIZE / PART);
 const N = 512, HOP = 160, WIN = 400, MEL = 80;
 let sess = null, vocab = null, busy = null;
 
@@ -29,35 +27,35 @@ function features(pcm) {
   for (let m = 0; m < MEL; m++) { let a = 0, v = 0; for (let t = 0; t < T; t++) a += out[m * T + t]; a /= T; for (let t = 0; t < T; t++) v += (out[m * T + t] - a) ** 2; const sd = Math.sqrt(v / Math.max(1, T - 1)) + 1e-5; for (let t = 0; t < T; t++) out[m * T + t] = (out[m * T + t] - a) / sd; }
   return [out, T];
 }
-/* ONNX Runtime u pregledniku ne podržava int8 težine u ConvInteger, samo uint8: x -> x + 128, nula 0 -> 128 (isti rezultat, na istom mjestu u datoteci) */
-function patch(u) {
-  const td = new TextDecoder(), str = f => td.decode(u.subarray(f.a, f.b));
-  const fields = (p, end) => { const out = [], vi = () => { let r = 0, s = 1, x; do { x = u[p++]; r += (x & 127) * s; s *= 128; } while (x & 128); return r; };
-    while (p < end) { const tag = vi(), f = Math.floor(tag / 8), w = tag & 7, a0 = p; if (w === 0) { const v = vi(); out.push({f, v, a:a0, b:p}); } else if (w === 2) { const l = vi(); out.push({f, a:p, b:p + l, t:a0 - 1}); p += l; } else p += w === 5 ? 4 : 8; } return out; };
-  const g = fields(0, u.length).find(x => x.f === 7), all = fields(g.a, g.b), W = new Set(), Z = new Set();
-  all.filter(x => x.f === 1).forEach(n => { const q = fields(n.a, n.b), op = q.find(x => x.f === 4); if (op && str(op) === 'ConvInteger') { const i = q.filter(x => x.f === 1).map(str); W.add(i[1]); Z.add(i[3]); } });
-  all.filter(x => x.f === 5).forEach(t => { const q = fields(t.a, t.b), n = str(q.find(x => x.f === 8)), dt = q.find(x => x.f === 2); if (dt.v !== 3) return;
-    if (W.has(n)) { u[dt.a] = 2; const d = q.find(x => x.f === 9); for (let i = d.a; i < d.b; i++) u[i] ^= 128; }
-    else if (Z.has(n)) { const d = q.find(x => x.f === 5); if (!d || d.b - d.a !== 1) throw new Error('model format'); u[dt.a] = 2; u[d.t] = 0x4a; u[d.a] = 128; } });
-  return u;
-}
-const PART = 16 * 1024 * 1024;
-async function small(name) { const c = await caches.open(CACHE), hit = await c.match(HUB + name); if (hit) return hit.arrayBuffer(); const r = await fetch(HUB + name); if (!r.ok) throw new Error('download ' + r.status); await c.put(HUB + name, r.clone()); return r.arrayBuffer(); }
-async function grab(name, size) { // u dijelovima, pa prekinuto preuzimanje nastavi gdje je stalo
-  const c = await caches.open(CACHE), buf = new Uint8Array(size); let n = 0;
-  for (let a = 0; a < size; a += PART) {
-    const b = Math.min(size, a + PART), key = HUB + name + '?part=' + a, hit = await c.match(key);
-    if (hit) { const x = new Uint8Array(await hit.arrayBuffer()); if (x.length === b - a) { buf.set(x, a); n = b; continue; } }
-    const r = await fetch(HUB + name, {headers:{Range:`bytes=${a}-${b - 1}`}, cache:'no-store'}); if (r.status !== 206) throw new Error('download ' + r.status);
-    const rd = r.body.getReader(); let p = a, last = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; if (p + value.length > b) throw new Error('download size'); buf.set(value, p); p += value.length; if (p - last > 5e5) { last = p; postMessage({type:'progress', n:p, size}); } }
-    if (p !== b) throw new Error('download incomplete'); await c.put(key, new Response(buf.slice(a, b))); n = b;
+let stage = '', cache = null; const mem = new Map(); // mem: ako telefon ne da keš, bar radi do zatvaranja
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function have(name) { if (mem.has(name)) return true; try { return !!(cache && await cache.match(DIR + name)); } catch { return false; } }
+async function read(name) { if (mem.has(name)) return mem.get(name); const r = await cache.match(DIR + name); if (!r) throw new Error(name); return new Uint8Array(await r.arrayBuffer()); }
+async function pull(name, size, tick) { // jedan dio, do 4 pokušaja; stane li mreža 25 s, krene ponovo
+  for (let k = 0; ; k++) {
+    const ac = new AbortController(); let tm = setTimeout(() => ac.abort(), 25000);
+    try {
+      const r = await fetch(DIR + name, {signal:ac.signal, cache:'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); let u;
+      if (r.body && r.body.getReader) { const rd = r.body.getReader(), l = []; let n = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; clearTimeout(tm); tm = setTimeout(() => ac.abort(), 25000); l.push(value); n += value.length; tick && tick(n); } u = new Uint8Array(n); n = 0; for (const x of l) { u.set(x, n); n += x.length; } }
+      else u = new Uint8Array(await r.arrayBuffer());
+      clearTimeout(tm); if (size && u.length !== size) throw new Error('veličina ' + u.length);
+      try { if (!cache) throw 0; await cache.put(DIR + name, new Response(u)); } catch { mem.set(name, u); } return;
+    } catch (e) { clearTimeout(tm); if (k >= 3) throw e; await wait(800 * (k + 1)); }
   }
-  return buf;
 }
+const partSize = i => Math.min(PART, SIZE - i * PART), partName = i => 'm' + String(i).padStart(2, '0') + '.bin';
 async function load() {
-  if (sess) return; importScripts(ORT + 'ort.wasm.min.js'); ort.env.wasm.wasmPaths = ORT; ort.env.wasm.numThreads = 1;
-  const v = new TextDecoder().decode(await small('vocab.txt')); vocab = []; v.split('\n').forEach(l => { const i = l.lastIndexOf(' '); if (i > 0) vocab[+l.slice(i + 1)] = l.slice(0, i); });
-  let m = await grab('model.int8.onnx', SIZE); postMessage({type:'init'}); sess = await ort.InferenceSession.create(patch(m), {executionProviders:['wasm'], graphOptimizationLevel:'all'}); m = null;
+  if (sess) return;
+  stage = 'uređaj'; if (typeof WebAssembly !== 'object' || !WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))) throw new Error('treba noviji iOS (16.4+)');
+  stage = 'keš'; try { cache = await caches.open(CACHE); caches.delete('img-asr-1').catch(() => {}); } catch { cache = null; }
+  stage = 'preuzimanje'; let base = 0; const say = n => postMessage({type:'progress', n, size:SIZE});
+  for (const f of ['vocab.json', 'ort.wasm.min.js', 'ort-wasm-simd.wasm']) if (!await have(f)) await pull(f);
+  let fresh = false; for (let i = 0; i < PARTS; i++) { if (!await have(partName(i))) { fresh = true; let last = 0; await pull(partName(i), partSize(i), n => { if (n - last > 4e5) { last = n; say(base + n); } }); } base += partSize(i); if (fresh) say(base); }
+  stage = 'motor'; postMessage({type:'init'}); const url = (u, t) => URL.createObjectURL(new Blob([u], {type:t}));
+  vocab = JSON.parse(new TextDecoder().decode(await read('vocab.json'))); if (typeof ort === 'undefined') importScripts(url(await read('ort.wasm.min.js'), 'text/javascript'));
+  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = {'ort-wasm-simd.wasm':url(await read('ort-wasm-simd.wasm'), 'application/wasm')};
+  stage = 'model'; let m = new Uint8Array(SIZE); for (let i = 0; i < PARTS; i++) { const u = await read(partName(i)); if (u.length !== partSize(i)) { if (cache) await cache.delete(DIR + partName(i)); throw new Error('oštećen dio ' + i); } m.set(u, i * PART); }
+  sess = await ort.InferenceSession.create(m, {executionProviders:['wasm'], graphOptimizationLevel:'all', enableMemPattern:false, enableCpuMemArena:false}); m = null; stage = 'prepoznavanje';
 }
 async function run(pcm) {
   const [f, T] = features(pcm), t0 = performance.now();
@@ -69,5 +67,5 @@ async function run(pcm) {
 onmessage = async e => {
   const {id, type, pcm} = e.data;
   try { busy = (busy || Promise.resolve()).catch(() => {}).then(load); await busy; if (type === 'load') postMessage({type:'ready', id}); else postMessage({type:'text', id, ...(await run(pcm))}); }
-  catch (err) { postMessage({type:'error', id, msg:String(err && err.message || err)}); }
+  catch (err) { postMessage({type:'error', id, msg:stage + ': ' + String(err && err.message || err).slice(0, 160)}); }
 };

@@ -1200,7 +1200,7 @@ function asrBar() { const b = $('#vbar'); if (!b) return; const p = Math.min(100
 async function asrGet() { // jednom preuzmi model
   if (ASR.busy) return; ASR.busy = true; const g = $('#vget'); if (g) g.hidden = true; ASR.n = 0; asrBar(); let lock = null;
   try { lock = navigator.wakeLock ? await navigator.wakeLock.request('screen').catch(() => null) : null; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); await asrSend('load'); vmsg('Spremno! Dodirni crveni mikrofon i govori.'); toast('Glasovne naredbe su spremne'); const m = $('#vmic'); if (m) m.hidden = false; }
-  catch (e) { asrFree(); vmsg(navigator.onLine ? 'Preuzimanje nije uspjelo. Pokušaj ponovo, nastavit će gdje je stalo.' : 'Nema interneta. Preuzimanje će nastaviti gdje je stalo.'); const g = $('#vget'); if (g) g.hidden = false; console.warn('asr', e); }
+  catch (e) { asrFree(); vmsg(!navigator.onLine ? 'Nema interneta. Preuzimanje će nastaviti gdje je stalo.' : (/^(motor|model)/.test(e.message) ? 'Preuzeto je, ali se nije učitalo.' : 'Preuzimanje nije uspjelo, nastavit će gdje je stalo.') + ' (' + e.message + ')'); const g = $('#vget'); if (g) g.hidden = false; console.warn('asr', e); }
   ASR.busy = false; if (lock) lock.release().catch(() => {}); const b = $('#vbar'); if (b) b.hidden = true;
 }
 function voiceSnapWords(t) { // „čokovada“ -> „čokolada“: nepoznatu riječ zamijeni poznatom ako se razlikuje za jedno slovo
@@ -1243,13 +1243,13 @@ async function micDone() {
     const cut = (await to16k(x.parts, x.n, x.rate)), k = 16000 / x.rate, pcm = x.spoke >= 3 ? cut.slice(Math.max(0, Math.floor(x.from * k) - 4000), Math.ceil(x.to * k) + 5600) : cut; let pk = 0; for (const v of pcm) if (Math.abs(v) > pk) pk = Math.abs(v); if (pk > .0005) for (let i = 0; i < pcm.length; i++) pcm[i] *= .8 / pk;
     const {text} = await asrSend('run', pcm); if (ASR.my !== my || !$('#vin')) return; const heard = text.replace(/\s+([.,!?])/g, '$1').replace(/[.,!]+$/, '').trim(), v = voiceSnapWords(heard);
     if (!v) { vmsg('Nisam razumio. Dodirni mikrofon i probaj opet.'); return; } $('#vin').value = v; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); voiceRun(v);
-  } catch (e) { console.warn('asr', e); if (ASR.my !== my) return; asrFree(); vmsg('Prepoznavanje nije uspjelo. Probaj opet.'); }
+  } catch (e) { console.warn('asr', e); if (ASR.my !== my) return; asrFree(); vmsg('Prepoznavanje nije uspjelo. Probaj opet. (' + e.message + ')'); }
 }
 let vauto = 0, vlen = 0;
 function voiceKeys() { noVoice(2); if (asrFlag() === '1') vmsg('Dodirni mikrofon i govori.'); else voiceOffer(); }
 function voiceOffer() { // prvi put: ponudi preuzimanje
   const g = $('#vget'), m = $('#vmic'); if (!g) return; m.hidden = true; if (ASR.busy) { asrBar(); return; } g.hidden = false; if (asrFlag() === 'x') g.textContent = '↻ Probaj opet';
-  vmsg(asrFlag() === 'x' ? 'Prošli put telefon nije uspio učitati prepoznavanje govora (vjerovatno memorija). Zatvori druge aplikacije i probaj opet.' : 'Prvi put treba preuzeti prepoznavanje govora: 131 MB, besplatno i samo jednom. Poslije radi i bez interneta, a tvoj glas ostaje na telefonu.');
+  vmsg(asrFlag() === 'x' ? 'Prošli put telefon nije uspio učitati prepoznavanje govora (vjerovatno memorija). Zatvori druge aplikacije i probaj opet.' : 'Prvi put treba preuzeti prepoznavanje govora: 142 MB, besplatno i samo jednom. Poslije radi i bez interneta, a tvoj glas ostaje na telefonu.');
 }
 function voiceTyped(el, e) { // diktat ubacuje cijele riječi odjednom, prsti slovo po slovo
   const grow = el.value.length - vlen, dict = grow > 1 || (e.data || '').length > 1; vlen = el.value.length;
