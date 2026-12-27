@@ -270,14 +270,13 @@ function shopText(i) { if (i.qty == null) return i.name; const [q, u] = showQty(
 function addToShop(items, from) {
   let n = 0;
   items.forEach(({p, f}) => {
-    const key = p.name.toLowerCase();
     if (p.qty == null) {
-      const ex = S.shop.find(i => !i.done && i.qty == null && i.name.toLowerCase() === key);
+      const ex = S.shop.find(i => !i.done && i.qty == null && sameItem(i.name, p.name));
       if (ex) { if (from && !ex.from.includes(from)) ex.from.push(from); }
       else S.shop.push({id:uid(), name:p.name, qty:null, unit:'', aisle:aisleOf(p.name), done:false, from:from ? [from] : []});
     } else {
       const b = toBase(p, f);
-      const ex = S.shop.find(i => !i.done && i.qty != null && i.name.toLowerCase() === key && i.unit === b.u);
+      const ex = S.shop.find(i => !i.done && i.qty != null && i.unit === b.u && sameItem(i.name, p.name));
       if (ex) { ex.qty += b.q; if (from && !ex.from.includes(from)) ex.from.push(from); }
       else S.shop.push({id:uid(), name:p.name, qty:b.q, unit:b.u, aisle:aisleOf(p.name), done:false, from:from ? [from] : []});
     }
@@ -771,7 +770,7 @@ async function settingsSheet() {
 const stockType = i => i.aisle || aisleOf(i.name);
 function stockQty(i) { if (i.q == null) return ''; const [q, u] = showQty(i.q, i.u); return [fmt(q), u].filter(Boolean).join(' '); }
 function stockAdd(name, q, u, exp, aisle) {
-  const key = name.toLowerCase(), ex = S.stock.find(x => x.name.toLowerCase() === key && (x.u || '') === (u || '') && (x.q == null) === (q == null));
+  const ex = S.stock.find(x => sameItem(x.name, name) && (x.u || '') === (u || '') && (x.q == null) === (q == null));
   if (ex) { if (q != null) ex.q += q; if (exp && (!ex.exp || exp < ex.exp)) ex.exp = exp; return; }
   S.stock.push({id:uid(), name, q:q == null ? null : q, u:u || '', exp, aisle, added:dkey(new Date())});
 }
@@ -779,7 +778,7 @@ function moveToStock(items) {
   items.forEach(i => { const a = i.aisle || aisleOf(i.name); stockAdd(i.name, i.qty, i.unit, SHELF[a] ? addDays(SHELF[a]) : '', a); });
   const ids = new Set(items.map(i => i.id)); S.shop = S.shop.filter(i => !ids.has(i.id)); save();
 }
-function inStock(name) { const have = new Set(S.stock.flatMap(i => stems(i.name))); return stems(name).some(x => have.has(x)); }
+function inStock(name) { return S.stock.some(i => covers(i.name, name)); }
 function cookedText(r) {
   const c = r.cooked || []; if (!c.length) return 'Još nisi označio/la da si ovo kuhao/la.';
   const d = new Date(c[c.length - 1] + 'T00:00:00');
@@ -890,18 +889,49 @@ const V_ADD = /^(dodaj|dodat|dodam|dodamo|pridaj|ubaci|ubacit|stavi|stavl|stavit
 const vtype = f => V_GOT.test(f) ? 'got' : V_DEL.test(f) ? 'del' : V_BUY.test(f) ? 'buy' : f !== 'imam' && V_ADD.test(f) ? 'add' : '';
 const V_LIST = /^(list(a|e|i|u|o|om|ek|ku|ka|ic\w*)|spis(ak|ek|k\w*)|popis\w*|kupovin\w*|kupovanj\w*|kosaric\w*|seznam\w*|nakup(a|u|e|ov\w*)?|soping\w*|shopping\w*|cedulj\w*)$/;
 const V_HOME = /^(zalih\w*|zalog\w*|friz\w*|fridz\w*|hladnjak\w*|hladiln\w*|zamrzivac\w*|zamrzoval\w*|zmrzoval\w*|ledenic\w*|skrinj\w*|spajz\w*|smocnic\w*|shramb\w*|ostav(a|e|u)|kredenc\w*|kuhinj\w*)$/;
-const V_BOX = /^(flas\w*|boc(a|e|u|i|ic\w*)|steklenic\w*|tegl\w*|kozar\w*|vrecic\w*|vreck\w*|vrec(a|e|u)|kes(a|e|u|ic\w*)|paket\w*|pakov\w*|pakl\w*|tabl(a|e|u|ic\w*)|tetrapak\w*|kutij\w*|skatl\w*|karton\w*|gajb\w*|konzerv\w*|limenk\w*|plocevink\w*)$/;
+const V_BOX = /^(flas\w*|boc(a|e|u|i|ic\w*)|steklenic\w*|tegl\w*|kozar\w*|vrecic\w*|vreck\w*|vrec(a|e|u)|kes(a|e|u|ic\w*)|paket\w*|pakov\w*|pakl\w*|tabl(a|e|u|ic\w*)|tetrapak\w*|kutij\w*|skatl\w*|karton\w*|gajb\w*|konzerv\w*|limenk\w*|glavic\w*|vezic\w*|plocevink\w*)$/;
 const V_FILL = new Set('sam sem smo je su si ste bi molim te mi nam me se da li ja mu vise vec vise sve svu svo svi vse vso jos se opet spet i a pa ti to ta tu ono ono ovo onaj onu one ova ima imam imamo imas imate iz sa s na u v z hej ej ok okej hajde ajde ajd daj dajte moze mozes mores prosim zelim hocu hocem ocu sad sada zdaj danas danes jucer juce vceraj sutra jutri jel jeli dal ga ih jih jo kuci doma malo par neki neku nekoliko ostalo ostal ostala ostali koliko kolko kolk van ven vun vani napolje dolje dol gore bas samo tamo zadnji zadnje zadnju zadnja posljednje posljednju bilo bila mora moram moramo moras treba li ce cu cemo ipak brate brt bre bolan buraz stari alo kao oni nas nase moj moje moju frizideru bona ba ali kaj kar ne nemoj nemojte necu nocem jeste'.split(' '));
 const V_PREP = /^(iz|sa|s|na|u|z|v|za|moj\w*|nas\w*|od)$/;
 const vf = w => fold(w).replace(/dj/g, 'd');
 /* isto jelo, razna imena: s lijeve strane kako se kaže, s desne zajednički naziv za poređenje */
-const V_PHR = [[/\b(bijel|bel|bil)\w* luk\w*/g, 'cesnjak'], [/\b(crn|crven|cerven)\w* luk\w*/g, 'luk'], [/\b(mlet|mljeven|mleven|samljeven)\w* mes\w*/g, 'mljeveno meso'], [/\bsvinjsk\w* mes\w*/g, 'svinjetina'], [/\b(pilec|piscanc)\w* mes\w*/g, 'piletina'], [/\b(govej|goved|junec|junes)\w* mes\w*/g, 'junetina'], [/\btelec\w* mes\w*/g, 'teletina'], [/\bpurec\w* mes\w*/g, 'puretina'], [/\b(pecilni prasek|prasak za pecivo|bekpulver|backpulver)\b/g, 'prasak pecivo'], [/\b(wc|toaletni|toalet|klo) ?papir\w*/g, 'toaletni papir'], [/\b(svjez|svez|mlad)\w* sir\w*/g, 'skuta'], [/\bsu(h|v)\w* grozd\w*/g, 'grozdice']];
-const V_SYN = `krompir=krompir|krumpir|kumpir|krtol|kartof;paradajz=paradajz|paradaj|rajcic|pomidor|pomodor|paradiznik;mlijeko=mlijek|mlek|mlik|mljek|mlec$;hljeb=hljeb|hleb|kruh|kruv|leb$|leba$|lebac|struca|strucu|vekn;jaja=jaj;luk=luk$|luka$|lukov|kapul|cebul;cesnjak=cesnjak|cesnj?ak|cesan$|cesna$|cesen$|saransak;tresnja=tresnj|cesnj;visnja=visnj;mrkva=mrkv|sargarep|karot|korenj|korenc;kukuruz=kukuruz|koruz|kuruz;grah=grah$|graha$|grahu$|pasulj|fizol|fazol|bazulj;grasak=grasak|graska|grasek|biz(i|a|e)$|bizo;kupus=kupus|zelj|kapuz;krastavac=krastav|kumar;tikvica=tikvic|buck|cukin;patlidzan=patlidz|jajcev|melanc|melanz|balanc;breskva=bresk|prask;kajsija=kajsij|marelic|zerdel|armelin;sljiva=sljiv|sliv|cespl;lubenica=lubenic|karpuz|bostan;narandza=narandz|naranc|pomorand|portok;limun=limun|limon|citron;kruska=krus(k|ak)|hrus(k|ak);jabuka=jabuk|jabol|jabuc;grozde=grozd(e|a|u|je|ja)$;grozdice=grozdic|rozin;skuta=skut;vrhnje=vrhnj|smetan|pavlak|mileram;maslac=masla|puter|putar|maslo;junetina=junet|goved;teletina=telet;svinjetina=svinjet|svinjin;piletina=pilet|pile$|piscan|kokos$|kokosj|kuretin;puretina=puret|curet|curk|puran;mljeveno meso=fasir|mljevenjak;sunka=sunk;slanina=slanin|spek|panceta|speh;hrenovka=hrenov|virsl;kobasica=kobas|klobas;salama=salam;brasno=brasn|muk(a|e|u)$|mok(a|e|o|u)$;secer=secer|cukar|cukor|cuker|cukr|sladkor|slador;sol=so$|sol$|soli$|soljo$;ulje=ulj|olj|zejtin|uje$;ocat=ocat|oct(a|u)$|sirce|jesih|kvasin|kis$|kisa$;papar=papar|papra|biber|poper|popra;riza=riz|pirin|oriz$;tjestenina=tjesten|testen|makaron|pasta$|paste$|pastu$|pasto$;spagete=spaget|spaget;kafa=kaf(a|e|u|i|ica|icu)$|kav(a|e|u|o|ica|icu)$|kahv;caj=caj$|caja$|cajev|caji$;voda=vod(a|e|u|o)$;sok=sok$|soka$|sokov|sokic|dzus|dus$|dusa$;pivo=piv(o|a|e|u|ce|ca|i)$|pivk|pivsk;vino=vin(o|a|u|a|ce)$;kikiriki=kikirik|arasid;ljesnjak=ljesnj|lesnj|lesnik;orasi=ora(h|s)|oreh|orih;badem=badem|mandelj|mandlj;dzem=dzem|dem$|dema$|pekmez|marmelad;cokolada=cokolad|coksa|cokol(ino)?$;jogurt=jogurt|jogurat;gljive=gljiv|pecurk|sampinjon|gob(a|e|ice|ic)$|sampin;spinat=spinat|spanac|spenac|spanak;blitva=blitv|mangold;salata=salat|solat;persun=persun|petersilj|petrusimul|perzun;senf=senf|gorcic|gorusic;kecap=kecap|ketchup;majoneza=majonez|majonz;kvasac=kvas(ac|ca|cu|a)?$|germ(a|e|u)$|gern;palenta=palent|polent|pur(a|e|u)$|zganc;leca=lec(a|e|u|i|o)$|sociv;slanutak=slanut|cicerik|leblebij|naut$;sir=sir(a|u|om|i|ev|eva)?$;meso=mes(o|a|u|om)$;riba=rib(a|e|u|o|ica|icu)$;med=med(a|u|om)?$;banana=banan;jagoda=jagod;malina=malin;keks=keks|piskot;sladoled=sladoled;ajvar=ajvar;kajmak=kajmak;pomfrit=pomfri;deterdzent=deterdz|detergent|deterg;sapun=sapun|mil(o|a)$;celer=celer|zelen(a|e|u)$;pasteta=pastet;sardine=sardin|srdel;tuna=tun(a|e|u|o|j\w*)$`
+const V_PHR = [[/^zelen[aeu]$/g, 'celer'], [/\b(bijel|bel|bil)\w* luk\w*/g, 'cesnjak'], [/\b(crn|crven|cerven)\w* luk\w*/g, 'luk'], [/\b(mlet|mljeven|mleven|samljeven)\w* mes\w*/g, 'mljeveno meso'], [/\bsvinjsk\w* mes\w*/g, 'svinjetina'], [/\b(pilec|piscanc)\w* mes\w*/g, 'piletina'], [/\b(govej|goved|junec|junes)\w* mes\w*/g, 'junetina'], [/\btelec\w* mes\w*/g, 'teletina'], [/\bpurec\w* mes\w*/g, 'puretina'], [/\b(pecilni prasek|pras(ak|ka|ku) za pecivo|bekpulver|backpulver)\b/g, 'prasak pecivo'], [/\b(wc|toaletni|toalet|klo) ?papir\w*/g, 'toaletni papir'], [/\b(svjez|svez|mlad)\w* sir\w*/g, 'skuta'], [/\bsu(h|v)\w* grozd\w*/g, 'grozdice']];
+const V_SYN = `krompir=krompir|krumpir|kumpir|krtol|kartof;paradajz=paradajz|paradaj|rajcic|pomidor|pomodor|paradiznik;mlijeko=mlijek|mlek|mlik|mljek|mlec$;hljeb=hljeb|hleb|kruh|kruv|leb$|leba$|lebac|struca|strucu|vekn;jaja=jaj;luk=luk$|luka$|lukov|kapul|cebul;cesnjak=cesnjak|cesnj?ak|cesan$|cesna$|cesen$|saransak;tresnja=tresnj|cesnj;visnja=visnj;mrkva=mrkv|sargarep|karot|korenj|korenc;kukuruz=kukuruz|koruz|kuruz;grah=grah$|graha$|grahu$|pasulj|fizol|fazol|bazulj;grasak=grasak|graska|grasek|biz(i|a|e)$|bizo;kupus=kupus|zelj|kapuz;krastavac=krastav|kumar;tikvica=tikvic|buck|cukin;patlidzan=patlidz|jajcev|melanc|melanz|balanc;breskva=bresk|prask;kajsija=kajsij|marelic|zerdel|armelin;sljiva=sljiv|sliv|cespl;lubenica=lubenic|karpuz|bostan;narandza=narandz|naranc|pomorand|portok;limun=limun|limon|citron;kruska=krus(k|ak)|hrus(k|ak);jabuka=jabuk|jabol|jabuc;grozde=grozd(e|a|u|je|ja)$;grozdice=grozdic|rozin;skuta=skut;vrhnje=vrhnj|smetan|pavlak|mileram;maslac=masla|puter|putar|maslo;junetina=junet|goved;teletina=telet;svinjetina=svinjet|svinjin;piletina=pilet|pile$|piscan|kokosj|kuretin;puretina=puret|curet|curk|puran;mljeveno meso=fasir|mljevenjak;sunka=sunk;slanina=slanin|spek|panceta|speh;hrenovka=hrenov|virsl;kobasica=kobas|klobas;salama=salam;brasno=brasn|muk(a|e|u)$|mok(a|e|o|u)$;secer=secer|cukar|cukor|cuker|cukr|sladkor|slador;sol=so$|sol$|soli$|soljo$;ulje=ulj|olj|zejtin|uje$;ocat=ocat|oct(a|u)$|sirce|jesih|kvasin|kis$|kisa$;papar=papar|papra|biber|poper|popra;riza=riz|pirin|oriz$;tjestenina=tjesten|testen|makaron|pasta$|paste$|pastu$|pasto$;spagete=spaget|spaget;kafa=kaf(a|e|u|i|ica|icu)$|kav(a|e|u|o|ica|icu)$|kahv;caj=caj$|caja$|cajev|caji$;voda=vod(a|e|u|o)$;sok=sok$|soka$|sokov|sokic|dzus|dus$|dusa$;pivo=piv(o|a|e|u|ce|ca|i)$|pivk|pivsk;vino=vin(o|a|u|a|ce)$;kikiriki=kikirik|arasid;ljesnjak=ljesnj|lesnj|lesnik;orasi=ora(h|s)|oreh|orih;badem=badem|mandelj|mandlj;dzem=dzem|dem$|dema$|pekmez|marmelad;cokolada=cokolad|coksa|cokol(ino)?$;jogurt=jogurt|jogurat;gljive=gljiv|pecurk|sampinjon|gob(a|e|ice|ic)$|sampin;spinat=spinat|spanac|spenac|spanak;blitva=blitv|mangold;salata=salat|solat;persun=persun|petersilj|petrusimul|perzun;senf=senf|gorcic|gorusic;kecap=kecap|ketchup;majoneza=majonez|majonz;kvasac=kvas(ac|ca|cu|a)?$|germ(a|e|u)$|gern;palenta=palent|polent|pur(a|e|u)$|zganc;leca=lec(a|e|u|i|o)$|sociv;slanutak=slanut|cicerik|leblebij|naut$;sir=sir(a|u|om|i|ev|eva)?$;meso=mes(o|a|u|om)$;riba=rib(a|e|u|o|ica|icu)$;med=med(a|u|om)?$;banana=banan;jagoda=jagod;malina=malin;keks=keks|piskot;sladoled=sladoled;ajvar=ajvar;kajmak=kajmak;pomfrit=pomfri;deterdzent=deterdz|detergent|deterg;sapun=sapun|mil(o|a)$;celer=celer;pasteta=pastet;sardine=sardin|srdel;tuna=tun(a|e|u|o|j\w*)$`
   .split(';').map(x => { const [k, v] = x.split('='); return [k, new RegExp('^(' + v + ')')]; });
 const vadj = f => f.length > 5 && /(ec[aeiou]|sk[oi]|[^aeiou]n[oiaeu]|ov[aoei]?|ev[aoei]?)$/.test(f) && !/^(brasn|mlec|zelen|jajcev|fizol|cajev|sokov|sirev)/.test(f); // „čokoladno“, „pileća“: pridjev, ne namirnica
 const vcanon = n => { let t = vf(n); V_PHR.forEach(([re, to]) => { t = t.replace(re, to); }); return t.split(' ').map(w => { if (vadj(w)) return w; const h = V_SYN.find(([, re]) => re.test(w)); return h ? h[0] : w; }).join(' '); };
 const vstems = n => stems(vcanon(n));
 const vkey = n => vstems(n).join(' ');
+/* spajanje istih artikala na listi i u zalihama: strožije, „paprika“ i „mljevena paprika“ ostaju odvojene */
+const K_OWN = new Set(['tjestenina', 'vrhnje', 'dzem', 'junetina', 'tikvica', 'gljive', 'cokolada', 'salata', 'kobasica', 'palenta', 'celer', 'sapun', 'skuta', 'caj', 'keks']);
+const kcut = w => w.length > 3 ? w.replace(/(ega|oga|ima|ama|om|em|og|eg|oj|ih|a|e|i|o|u)$/, '') : w;
+const skey = memo(n => {
+  let t = vf(n).replace(/[^a-z0-9 ]/g, ' '); V_PHR.forEach(([re, to]) => { if (to !== 'skuta') t = t.replace(re, to); });
+  return t.split(/\s+/).filter(w => w && !/^(od|iz)$/.test(w)).map(w => { if (!vadj(w)) { const h = V_SYN.find(([, re]) => re.test(w)); if (h && !K_OWN.has(h[0])) return h[0]; } return kcut(w); }).join(' ');
+});
+const sameItem = (a, b) => a.toLowerCase() === b.toLowerCase() || (!!skey(a) && skey(a) === skey(b) && aisleOf(a) === aisleOf(b));
+/* da li namirnica iz zaliha pokriva sastojak: „krumpir“ = „krompir“, ali „kokosovo mlijeko“ nije „mlijeko“ */
+const C_SKIP = /^(crven|zelen|zut|bijel|bel[aeiou]$|crn|domac|svjez|svez|dimljen|mlad|star|velik|mal[aeiou]$|manj|srednj|sitn|krupn|nasjec|nasec|narez|izrez|ribana?|nariban|naribat|mljeven|mleven|mlet|kuhan|pecen|przen|otopljen|omeksan|sobn|temperatur|hladn|topl|vruc|glatk|ostr|bijelo|slatk|kisel|kisl|ljut|cijel|pol|po$|kom|glavic|cen$|cen[ao]v|cesnj$|list|struk|vezic|kris|cas|solj|kas|zlic|vrecic|prstohvat|malo$|malc|ukus|zelj?i$|prema$|ili$|sa?$|z$|i$|in$|te$|oko$|par$|dodat|posip|podmaz|dekorac|ukras|fresh|large|small|chopped|sliced|ground|diced|finely|the$|and$|of$|cup|tsp|tbsp)/;
+const C_PART = /^(pros|prs(a|i|ima)?$|file|batak|bata[ck]|zabata|kril|but$|buta$|mes(o|a)?$|kocka|kosti|odrez|snicl)/;
+const C_LOOSE = /^(sok|dzem|sirup|umak|sos|caj|namaz)$/, C_PROD = /^(sok|dzem|sirup|umak|sos|caj|namaz|maslac|ulje|mlijeko|brasno|pire|krema)$/;
+const C_MOD = [[/^kokosov/, 'kokos'], [/^cokoladn/, 'coko'], [/^bademov/, 'badem'], [/^soj(in|a)/, 'soja'], [/^zoben/, 'zob'], [/^rizin/, 'riza'], [/^kukuruzn/, 'kukuruz'], [/^heljdin/, 'heljda'], [/^krem$/, 'krem'], [/^kondenz/, 'kondenz'], [/^vanil/, 'vanil'], [/^prah/, 'prah'], [/^kikirik/, 'kikiriki']];
+const C_EN = [[/^(chicken|pile|pilet|pilec)/, 'pile'], [/^potato/, 'krompir'], [/^egg(s|$)/, 'jaja'], [/^milk/, 'mlijeko'], [/^onion/, 'luk'], [/^garlic/, 'cesnjak'], [/^(zumanj|zumanc|rumenjak|bjelanj|bjelanc|belanj|belak|beljak)/, 'jaja'], [/^(puret|purec|curec|curet)/, 'puretina'], [/^(svinjsk|svinjet)/, 'svinjetina'], [/^(junec|govej|goved|junet)/, 'junetina'], [/^telec/, 'teletina']];
+const cinfo = memo(n => {
+  const raw = vf(n).replace(/\(.*?\)/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\b(limunov|limonin)\w* (sok|kor\w*|lupin\w*)/g, 'limun').replace(/\b(sok|kor(a|e|ic\w*)|lupin\w*)( od)? (.{0,8} )?(?=limun|limon|limet)/g, '');
+  const words = vcanon(raw.trim()).split(/\s+/).filter(Boolean), cut = words.findIndex((w, i) => i && /^(od|iz)$/.test(w)), stop = words.findIndex((w, i) => i && /^(za|u|v|na|bez)$/.test(w));
+  const powder = words.includes('prahu'), mods = [], head = words.slice(0, cut > 0 ? cut : stop > 0 ? stop : words.length), tail = cut > 0 ? words.slice(cut + 1).filter(w => !C_SKIP.test(w)) : [];
+  if (powder) mods.push('prah'); let core = head; if (head.length > 1 && head.some(w => /^(sos|umak|pire|pelat|juha|supa|corba)/.test(w))) mods.push('sos');
+  if (cut > 0) { const p = head.find(w => C_PROD.test(w)); if (p) tail.slice(0, 1).forEach(w => mods.push((C_LOOSE.test(p) ? '~' : '') + kcut(w))); else core = head.concat(tail); }
+  if (core.length > 1) core = core.filter(w => { const m = C_MOD.find(([re]) => re.test(w)); if (m && !(m[1] === 'kikiriki' && !core.some(x => /^(maslac|namaz)$/.test(x)))) { mods.push(m[1]); return false; } return true; });
+  if (/\b(suh|suv|sus)[a-z]*/.test(raw) && core.some(w => /^(sljiv|smokv|kajsij|grozd|paradajz|gljiv|jabuk)/.test(w))) mods.push('suho');
+  if (/(mljeven|mlet|dimljen|zacinsk)/.test(raw) && core.some(w => /^paprik/.test(w))) mods.push('zacin');
+  const tok = w => { const e = C_EN.find(([re]) => re.test(w)); return kcut(e ? e[1] : w); };
+  let t = core.filter(w => !C_SKIP.test(w)); const strong = t.filter(w => !C_PART.test(w)); if (strong.length) t = strong; if (!t.length) t = core;
+  t = t.filter(w => w.length > 1).map(tok); if (/(mljeven|mleven|mlet|fasir)/.test(raw) && /(mes|fasir|junet|svinjet|telet)/.test(vcanon(raw))) t.push('mljevmeso');
+  return {t, mods};
+});
+const tokEq = (a, b) => a === b || (Math.min(a.length, b.length) >= 5 && Math.abs(a.length - b.length) <= 3 && (a.startsWith(b) || b.startsWith(a)));
+const covers = (have, need) => { const a = cinfo(have), b = cinfo(need); return b.mods.every(m => a.mods.includes(m)) && a.mods.every(m => b.mods.includes(m) || m[0] === '~') && b.t.some(x => a.t.some(y => tokEq(x, y))); };
+function memo(f) { const m = new Map(); return k => { if (!m.has(k)) { if (m.size > 3000) m.clear(); m.set(k, f(k)); } return m.get(k); }; }
 function voiceText(raw) { // brojevi i mjere riječima -> 2 l, 500 g
   const w = String(raw).toLowerCase().replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)([a-zčćžšđ])/g, '$1 $2').replace(/[!?;:"„“”']|\.(?!\d)/g, ' ').replace(/,/g, ' , ').replace(/(^| )ni (več|vec|nič|nic)(?= )/g, '$1nema').split(/\s+/).filter(Boolean), out = [];
   w.forEach((x, i) => {
@@ -962,14 +992,41 @@ function voiceFind(name, pool) { // {sure:[...], maybe:[...]}
   const a = hit((x, y) => x === y), full = a.filter(i => vstems(i.name).length === q.length);
   return {sure:full.length ? full : a, maybe:a.length ? [] : hit(near)};
 }
-const V_NOM = 'Hljeb Kruh Hleb Mlijeko Mleko Jaja Jajca Sol So Šećer Cukar Sladkor Brašno Moka Muka Ulje Olje Ocat Sirće Kis Papar Biber Poper Šunka Slanina Krompir Krumpir Paradajz Rajčica Paradižnik Luk Čebula Češnjak Česen Mrkva Šargarepa Korenje Kupus Zelje Krastavac Kumara Tikvica Bučka Patlidžan Grah Pasulj Fižol Grašak Riža Pirinač Tjestenina Testenine Kafa Kava Čaj Voda Sok Pivo Vino Pavlaka Vrhnje Smetana Maslac Puter Maslo Kajmak Jogurt Skuta Piletina Puretina Junetina Teletina Svinjetina Kobasica Klobasa Salama Hrenovka Riba Tuna Sardine Kvasac Kvas Germa Med Džem Pekmez Čokolada Keks Limun Limona Naranča Narandža Jabuka Jabolko Kruška Hruška Banana Breskva Marelica Kajsija Šljiva Trešnja Višnja Jagoda Malina Grožđe Lubenica Orasi Orehi Bademi Kikiriki Gljive Špinat Špinača Blitva Salata Solata Peršun Celer Senf Gorčica Kečap Majoneza Ajvar Palenta Leća Sapun Milo Deterdžent Toaletni_papir Suhi_kvasac Crni_luk Bijeli_luk Mljeveno_meso Mleto_meso Mleveno_meso'.split(' ').map(x => x.replace('_', ' '));
-function voiceName(n) { // „mlijeka“ -> „Mlijeko“ ako naziv već znamo; tvoj izraz (npr. „krtola“) ostaje tvoj
-  const q = stems(n).join(' '), key = vkey(n), same = x => stems(x).join(' ') === q && vf(x).slice(0, 3) === vf(n).slice(0, 3), mine = [...S.stock, ...S.shop].map(i => i.name);
-  const k = q && (mine.find(same) || mine.find(x => key && vkey(x) === key) || voiceKnown().concat(V_NOM).find(same) || V_NOM.find(x => key && vkey(x) === key && vf(x).slice(0, 3) === vf(n).slice(0, 3))); return k || n[0].toUpperCase() + n.slice(1);
+const V_NOM = 'Hljeb Kruh Hleb Mlijeko Mleko Jaja Jajca Sol So Šećer Cukar Sladkor Brašno Moka Muka Ulje Olje Ocat Sirće Kis Papar Biber Poper Šunka Slanina Krompir Krumpir Paradajz Rajčica Paradižnik Luk Čebula Češnjak Česen Mrkva Šargarepa Korenje Kupus Zelje Krastavac Kumara Tikvica Bučka Patlidžan Grah Pasulj Fižol Grašak Riža Pirinač Tjestenina Testenine Kafa Kava Čaj Voda Sok Pivo Vino Pavlaka Vrhnje Smetana Maslac Puter Maslo Kajmak Jogurt Skuta Piletina Puretina Junetina Teletina Svinjetina Kobasica Klobasa Salama Hrenovka Riba Tuna Sardine Kvasac Kvas Germa Med Džem Pekmez Čokolada Keks Limun Limona Naranča Narandža Jabuka Jabolko Kruška Hruška Banana Breskva Marelica Kajsija Šljiva Trešnja Višnja Jagoda Malina Grožđe Lubenica Orasi Orehi Bademi Kikiriki Gljive Špinat Špinača Blitva Salata Solata Peršun Celer Senf Gorčica Kečap Majoneza Ajvar Palenta Leća Sapun Milo Deterdžent Toaletni_papir Suhi_kvasac Crni_luk Bijeli_luk Mljeveno_meso Mleto_meso Mleveno_meso Sir Meso Paprika Bundeva Ananas Mango Kivi Avokado Smokva Datulja Borovnica Kupina Mandarina Grejp Šparoga Brokula Karfiol Cvjetača Prokulica Poriluk Kelj Rukola Cikla Repa Rotkvica Đumbir Origano Bosiljak Lovor Cimet Kurkuma Kari Vanilija Vegeta Bujon Kakao Prašak_za_pecivo Vanilin_šećer Šećer_u_prahu Soda_bikarbona Gustin Škrob Želatina Griz Zob Zobene_pahuljice Granola Kinoa Heljda Proso Bulgur Kuskus Makaroni Špageti Rezanci Mlinci Krekeri Čips Štapići Bombon Bombona Čokoladica Čokoladna_krema Sladoled Puding Napolitanka Kolač Torta Burek Pita Kifla Pecivo Tost Lepinja Somun Tortilja Losos Skuša Oslić Pastrmka Lignja Kozica Pršut Kulen Suđuk Pašteta Ćevapi Pljeskavica Mortadela Feta Mozzarella Parmezan Gauda Mileram Margarin Skyr Kefir Surutka Kokosovo_mlijeko Kokosovo_brašno Zobeno_mlijeko Sojino_mlijeko Bademovo_mlijeko Kiselo_mlijeko Kiselo_vrhnje Krem_sir Masline Kapari Kukuruz Slanutak Humus Hren Sirup Rakija Viski Šampanjac Radler Kola Šampon Deodorant Pasta_za_zube Omekšivač Izbjeljivač Papirni_ubrusi Maramice Pelene Vrećice Folija Svijeća Baterija Šibica Mast Lješnjaci Sjemenke Lan Susam Grožđice Suhe_šljive Žvake Slanac Ražnjići Rebra Krilca Batak Prsa File'.split(' ').map(x => x.replace(/_/g, ' '));
+const cap = x => x[0].toUpperCase() + x.slice(1), V_PLUR = /^(gljive|sardine|testenine|masline|sjemenke|maramice|pelene|vrecice|zvake|zobene)$/;
+const nomPick = (w, pool) => { // najbliži poznati naziv u nominativu
+  const f = vf(w), k = skey(w), same = pool.filter(x => { const y = vf(x); return skey(x) === k && y.slice(0, 3) === f.slice(0, 3) && Math.abs(y.length - f.length) <= 3; });
+  const pre = x => { const y = vf(x); let i = 0; while (i < y.length && y[i] === f[i]) i++; return i * 4 - Math.abs(y.length - f.length); }; return same.sort((a, b) => (vf(b) === f) - (vf(a) === f) || pre(b) - pre(a))[0];
+};
+function adjNom(w, noun) { // „suhog“ + „kvasac“ -> „suhi“
+  const f = vf(w), n = vf(noun); const m = f.match(/(ega|oga|og|eg|ih|im|om|u|e|a)$/); if (!m || f.length < 4) return w;
+  if (/^(u|e|a|om|im)$/.test(m[1]) && !vadj(f) && !/^(crven|bijel|bel|crn|zut|zelen|suh|kisel|kisl|slatk|ljut|svjez|svez|mlad|domac|mljeven|mlet|dimljen|pecen|kuhan|smrznut|zamrznut)/.test(f)) return w;
+  const st = w.slice(0, w.length - m[1].length), soft = /(c|z|s|j|d)$/.test(vf(st)) && /[ćčžšđj]$/.test(st);
+  if (V_PLUR.test(n)) return st + 'e'; if (/a$/.test(n)) return st + 'a'; if (/i$/.test(n)) return st + 'i'; if (/[oe]$/.test(n)) return st + (soft ? 'e' : 'o');
+  return /(ov|ev|in)$/.test(st) && !/zelen|crven/.test(vf(st)) ? st : st + 'i';
+}
+function voiceName(n) { // „mlijeka“ -> „Mlijeko“, „suhog kvasca“ -> „Suhi kvasac“; tvoj izraz (npr. „krtola“) ostaje tvoj
+  const mine = [...S.stock, ...S.shop].map(i => i.name).find(x => sameItem(x, n)); if (mine) return mine;
+  const all = nomPick(n, voiceKnown().concat(V_NOM)); if (all) return all;
+  const w = n.split(' '), p = w.findIndex((x, i) => i && /^(od|za|u|v|iz|s|sa|z|bez|na)$/.test(x)), head = p > 0 ? w.slice(0, p) : w, rest = p > 0 ? w.slice(p) : [];
+  const last = head[head.length - 1], noun = nomPick(last, V_NOM.filter(x => !x.includes(' '))); if (!noun) return cap(n);
+  return cap(head.slice(0, -1).map(x => adjNom(x, noun)).concat(noun.toLowerCase(), rest).join(' '));
 }
 const voiceSnap = () => { ui.vsnap = JSON.stringify({stock:S.stock, shop:S.shop}); };
 const unit1 = u => u === 'kom' ? '' : u || '';
 const voicePart = (it, p) => { const b = p && p.qty != null ? toBase(p, 1) : null; return b && it.q != null && unit1(b.u) === unit1(it.u) && b.q < it.q - 1e-6 ? b : null; }; // skida se samo dio
+const voiceOdd = (it, p) => { const b = p && p.qty != null ? toBase(p, 1) : null; return !!b && (it.q == null || unit1(b.u) !== unit1(it.u)); }; // ne zna se koliko ostaje
+const voiceOdd1 = x => { if (!x.ask || x.list || x.ask.length !== 1) return null; const it = S.stock.find(i => i.id === x.ask[0]); return it && voiceOdd(it, x.p) ? it : null; };
+function voiceAmount(raw, it) { // „ostalo je pola kile“, „300 g“, „3“ -> količina
+  const w = voiceText(raw).filter(x => !V_FILL.has(vf(x)) && !/^(ostal|preostal|otprilike|ima$|jos$)/.test(vf(x)) && !(it && vkey(x) && vstems(it.name).includes(vkey(x))));
+  const p = w.length && w.length < 3 ? parseLine(w.join(' ') + ' x') : null; if (!p || p.qty == null || p.name !== 'x') return null;
+  const b = toBase(p, 1); return p.unit || !it || it.q == null ? b : {q:b.q, u:it.u};
+}
+function voiceLeft(k, b) {
+  const l = ui.vout || [], x = l[k], it = x && voiceOdd1(x); if (!it) return; if (!(b.q > 0)) { voiceYes(k, it.id); return; }
+  if (!ui.vsnap) voiceSnap(); it.q = b.q; it.u = b.u; let t = `✓ ${it.name}: ostalo ${stockQty(it)}`;
+  if (x.buyToo) { addToShop([{p:{...x.p, name:it.name}, f:1}], ''); t += ', dodano na listu za kupovinu'; } save(); l[k] = {t, undo:true};
+}
 function voiceTake(it, p) {
   const b = voicePart(it, p); if (b) { it.q = Math.round((it.q - b.q) * 1000) / 1000; save(); return {t:`✓ ${it.name}: ostalo ${stockQty(it)}`, undo:true}; }
   const was = [stockQty(it), it.name].filter(Boolean).join(' '); S.stock = S.stock.filter(x => x.id !== it.id); save(); return {t:`✓ Izbrisano iz zaliha: ${was}`, undo:true, buy:it.name};
@@ -1003,38 +1060,82 @@ function voiceYes(k, id) { // potvrđeno brisanje
   else if (x.list) { S.shop = S.shop.filter(i => i !== it); save(); l[k] = {t:`✓ Izbrisano s liste: ${shopText(it)}`, undo:true}; }
   else { l[k] = voiceTake(it, x.p); if (x.buyToo) { addToShop([{p:{...x.p, name:it.name}, f:1}], ''); l[k].t += ', dodano na listu za kupovinu'; l[k].buy = ''; } }
 }
-const voiceAll = () => (ui.vout || []).forEach((x, k) => { if (x.ask && x.ask.length === 1) voiceYes(k, x.ask[0]); });
+const voiceAll = () => (ui.vout || []).forEach((x, k) => { if (x.ask && x.ask.length === 1 && !voiceOdd1(x)) voiceYes(k, x.ask[0]); });
 function voiceUndo() { if (!ui.vsnap) return false; const o = JSON.parse(ui.vsnap); S.stock = o.stock; S.shop = o.shop; ui.vsnap = null; save(); render(); voiceOut([{t:'Vraćeno kako je bilo.'}]); return true; }
 function voiceRun(raw) {
   const t = vf(raw).replace(/[^a-z ]/g, '').trim(), wait = (ui.vout || []).some(x => x.ask); // odgovor na „Izbrisati?“ može i glasom
   if (wait && /^(da|ja|jes|jeste|moze|potvrdi|potvrdujem|potrdi|naravno|seveda|tako je|ok|okej|u redu|v redu|vazi|izbrisi|obrisi|brisi|da izbrisi|da obrisi|yes)$/.test(t)) { if (ui.vout.some(x => x.ask && x.ask.length === 1)) voiceAll(); render(); voiceOut(ui.vout); return; }
   if (wait && /^(ne|nemoj|nikako|odustani|odustajem|pusti|ostavi|stop|prekini|preklici|ne treba|no)$/.test(t)) { voiceOut([{t:'U redu, ništa nije izbrisano.'}]); return; }
+  const odd = (ui.vout || []).findIndex(x => voiceOdd1(x));
+  if (odd >= 0) {
+    const it = voiceOdd1(ui.vout[odd]), b = voiceAmount(raw, it);
+    if (b) { voiceLeft(odd, b); render(); voiceOut(ui.vout); return; }
+    if (/^(sve|svega|vse|nista|nic|nula|sve je potroseno|sve sam potrosio|sve sam potrosila|nije ostalo nista|nista nije ostalo|nema vise|nema vise nista)$/.test(t)) { voiceYes(odd, it.id); render(); voiceOut(ui.vout); return; }
+    if (/^(ne znam|neznam|ne vem)$/.test(t)) { voiceOut([{t:'U redu, ostaje kako jest.'}]); return; }
+  }
   if (/^(vrati|vrati to|vrati nazad|ponisti|razveljavi|nazaj)$/.test(t) && voiceUndo()) return;
-  ui.sq = ''; const l = voiceDo(raw); render(); voiceOut(l);
+  ui.sq = ''; const l = voiceAsk(raw) || voiceDo(raw); render(); voiceOut(l);
 }
-const V_HELP = ['Izbriši mlijeko', 'Potrošio sam 2 jaja', 'Dodaj litar mlijeka u zalihe', 'Treba mi hljeb i sir', 'Imam li brašna?'];
+const V_Q = /(^| )(sta|sto|kaj|ca|koj[aeiu]|kater\w*|mogu|mozemo|lahko|lako|predlozi|predlog|prijedlog|ideja|ideju)( |$)/;
+const V_COOK = /^(skuha|skuhati|skuhat|skuham|skuhamo|kuha|kuhati|kuhat|kuham|kuhamo|napravi|napraviti|napravit|napravim|napravimo|naredi|narediti|naredit|naredim|naredimo|pripremi|pripremiti|pripremim|pripravi|pripraviti|pripravim|spremiti|spremim|spremimo|zgotov\w*|ispe[ck]\w*|spe[ck](i|em|emo|ti)|jesti|jest|jedem|jedemo|jedel|rucak|rucku|rucka|vecer\w*|kosil\w*|doruc\w*|zajtrk\w*)$/;
+const V_RWORD = /^(recept\w*|jel(o|a|u)|obrok\w*|nadi|naci|nac|nadem|trazi|traziti|trazim|pokazi|otvori|pronadi|najdi|poisci|isci|prikazi|daj|predlozi|predlog|prijedlog|ideja|ideju|nesto|nekaj|neko|neki|nek|sta|sto|kaj|ca|koj[aeiu]|kater\w*|mogu|mozemo|bih|bi|lahko|lako|ako|ovoga|ovog|toga|tega|onoga|zaliha\w*|frizider\w*|sastojk\w*|sestavin\w*|treba|ima(m|mo|ju|s)?|sadrz\w*|trenutno|recite|reci|napravljen\w*|brz\w*)$/;
+function voiceKind(raw) {
+  const t = vf(raw).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(), w = t.split(' ');
+  if (/(^| )(istic|istek|potec|pretec|pretek|rok(a|u|om)?( |$)|pokvariti|pokvarit)/.test(t) && /(^| )(sta|sto|kaj|ca|koj[aeiu]|kater\w*|ima li|kad|kada|kdaj|pokazi)( |$)/.test(t)) return 'exp';
+  if (w.some(x => /^recept/.test(x))) return 'rec';
+  return w.some(x => V_COOK.test(x)) && V_Q.test(t) ? 'cook' : '';
+}
+function voiceAsk(raw) { // „šta mogu skuhati“, „nađi recept s piletinom“, „šta ističe“
+  const kind = voiceKind(raw), t = vf(raw); if (!kind) return null;
+  if (kind === 'exp') {
+    const n = /(istek|potek|pretek)(lo|la|li|le|ao|el)/.test(t) ? -1 : /danas|danes/.test(t) ? 0 : /sutra|jutri/.test(t) ? 1 : /mjesec|mesec/.test(t) ? 30 : 7, l = expiring(n), day = d => d < 0 ? 'isteklo' : d === 0 ? 'danas' : d === 1 ? 'sutra' : `za ${d} dana`;
+    return l.length ? [{t:l.map(i => `${foodEmoji(i)} ${i.name}: ${day(daysLeft(i.exp))}`).join('\n'), cook:'🍳 Šta skuhati od toga?'}] : [{t:n < 0 ? 'Ništa nije isteklo.' : n === 0 ? 'Danas ništa ne ističe.' : n === 1 ? 'Do sutra ništa ne ističe.' : `U narednih ${n} dana ništa ne ističe.`}];
+  }
+  const words = voiceText(raw).filter(x => x === ',' || !(V_RWORD.test(vf(x)) || V_COOK.test(vf(x)) || V_HOME.test(vf(x)))), known = voiceKeysSet();
+  const q = words.join(' ').split(/ (?:i|te|pa|in|ter|ili|plus) | ?, ?/).map(p => { const x = p.split(' ').filter(Boolean); while (x.length && (V_FILL.has(vf(x[0])) || V_PREP.test(vf(x[0])) || /^(sa|s|z|za|od)$/.test(vf(x[0])))) x.shift(); while (x.length && V_FILL.has(vf(x[x.length - 1]))) x.pop(); return x; }).flatMap(x => x.length ? voiceSplit(x, known) : []).map(x => parseLine(x).name).filter(x => x && !/^[\d.]+$/.test(x));
+  if (!q.length) {
+    const res = cookResults().slice(0, 5); if (!res.length) return [{t:S.recipes.length ? 'Nijedan od tvojih recepata ne koristi ono što imaš.' : 'Još nemaš svojih recepata.', cook:'🍳 Prijedlozi iz „Otkrij“'}];
+    return [{t:'Od onoga što imaš:', recs:res.map(x => ({r:x.r, s:`Imaš ${x.ok} od ${x.total} sastojaka${x.exp ? ', troši ono što ističe' : ''}`})), cook:'Vidi sve prijedloge'}];
+  }
+  const has = (r, x) => { const k = skey(x), tt = skey(r.title); if (k && ((' ' + tt + ' ').includes(' ' + k + ' ') || (k.length >= 5 && tt.includes(k)))) return 2; return lines(r).filter(y => !isHead(y)).some(y => covers(parseLine(y).name, x) || covers(x, parseLine(y).name)) ? 1 : 0; };
+  const hit = S.recipes.map(r => ({r, p:q.map(x => has(r, x))})).map(x => ({...x, n:x.p.filter(Boolean).length, s:x.p.reduce((a, b) => a + b, 0)})), full = hit.filter(x => x.n === q.length).sort((a, b) => b.s - a.s), part = q.length > 1 && !full.length ? hit.filter(x => x.n).sort((a, b) => b.n - a.n || b.s - a.s) : [];
+  const nm = q.map(x => { const y = voiceName(x).toLowerCase(); return y === x.toLowerCase() && /[^aeiou]u$/.test(y) ? y.slice(0, -1) + 'a' : y; }), l = full.length ? full : part, d = {disc:nm[0]};
+  return [l.length ? {t:full.length ? `Tvoji recepti (${nm.join(', ')}):` : 'Nema recepta sa svim tim, ali ima s dijelom:', recs:l.slice(0, 6).map(x => ({r:x.r, s:x.r.time ? x.r.time + (/^\d+$/.test(x.r.time) ? ' min' : '') : ''})), ...d} : {t:`Među tvojim receptima nema: ${nm.join(', ')}.`, ...d}];
+}
+const V_HELP = ['Izbriši mlijeko', 'Potrošio sam 2 jaja', 'Dodaj litar mlijeka u zalihe', 'Treba mi hljeb i sir', 'Šta mogu skuhati?', 'Nađi recept s piletinom', 'Šta ističe ove sedmice?'];
 function voiceOut(l) {
   const box = $('#vres'); if (!box) { toast(l[0].t); return; }
-  ui.vout = l; const one = l.filter(x => x.ask && x.ask.length === 1).length;
-  const ask = (x, k) => `<p>${x.ask.length > 1 ? `Na koje misliš („${esc(x.said)}“)?` : x.list ? 'Izbrisati s liste?' : 'Izbrisati iz zaliha?'}</p>` + x.ask.map(id => {
+  ui.vout = l; const one = l.filter(x => x.ask && x.ask.length === 1 && !voiceOdd1(x)).length;
+  const oddH = (x, k, it) => `<p>${esc(it.name)}: koliko je ostalo?</p><p class="muted vh2">Potrošeno ${esc(stockQty({q:toBase(x.p, 1).q, u:toBase(x.p, 1).u}))}, a u zalihama ${it.q == null ? 'nema upisane količine' : 'piše ' + esc(stockQty(it))}.</p>
+    <form class="row field vleft" data-k="${k}"><input aria-label="Koliko je ostalo" placeholder="npr. 300 g ili 3" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><button class="btn s" data-a="vyes" data-k="${k}" data-id="${it.id}">Ništa, izbriši iz zaliha</button><button class="link" data-a="vno" data-k="${k}">Ne znam, ostavi</button>`;
+  const ask = (x, k) => voiceOdd1(x) ? oddH(x, k, voiceOdd1(x)) : `<p>${x.ask.length > 1 ? `Na koje misliš („${esc(x.said)}“)?` : x.list ? 'Izbrisati s liste?' : 'Izbrisati iz zaliha?'}</p>` + x.ask.map(id => {
     const i = (x.list ? S.shop : S.stock).find(y => y.id === id); if (!i) return ''; const b = x.list ? null : voicePart(i, x.p), left = b ? stockQty({...i, q:i.q - b.q}) : '';
-    return `<div class="vask"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><span class="sp"><b>${esc(i.name)}</b><small>${esc(b ? `skini ${stockQty({...i, q:b.q})}, ostaje ${left}` : x.list ? shopText(i) : stockQty(i) || 'sve')}</small></span><button data-a="vyes" data-k="${k}" data-id="${id}">${b ? 'Skini' : 'Izbriši'}</button></div>`;
+    return `<div class="vask"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><span class="sp"><b>${esc(i.name)}</b><small>${esc(b ? `skini ${stockQty({...i, q:b.q})}, ostaje ${left}` : x.list ? shopText(i) : stockQty(i) || 'bez količine')}</small></span><button data-a="${!x.list && voiceOdd(i, x.p) ? 'vleft' : 'vyes'}" data-k="${k}" data-id="${id}">${b || (!x.list && voiceOdd(i, x.p)) ? 'Skini' : 'Izbriši'}</button></div>`;
   }).join('') + `<button class="link" data-a="vno" data-k="${k}">Ne, ostavi</button>`;
-  box.innerHTML = l.map((x, k) => `<div class="vr">${x.ask ? ask(x, k) : `<p>${esc(x.t)}</p>`}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('') + (one > 1 ? `<button class="btn" data-a="vall">Potvrdi sve (${one})</button>` : '')
+  box.innerHTML = l.map((x, k) => `<div class="vr">${x.ask ? ask(x, k) : `<p>${esc(x.t).replace(/\n/g, '<br>')}</p>`}${(x.recs || []).map(y => `<button class="vask vrec" data-a="ropen" data-id="${y.r.id}"><span class="sp"><b>${esc(y.r.title)}</b>${y.s ? `<small>${esc(y.s)}</small>` : ''}</span><span aria-hidden="true">›</span></button>`).join('')}${x.cook ? `<button class="btn s" data-a="vcook">${esc(x.cook)}</button>` : ''}${x.disc ? `<button class="btn s" data-a="vdisc" data-n="${esc(x.disc)}">🔍 Traži „${esc(x.disc)}“ u Otkrij</button>` : ''}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('') + (one > 1 ? `<button class="btn" data-a="vall">Potvrdi sve (${one})</button>` : '')
     + (l.some(x => x.undo) ? '<button class="btn s" data-a="vundo">↩︎ Vrati</button>' : '') + (l.some(x => x.help) ? voiceHelp() : '');
 }
 const voiceHelp = () => `<p class="muted vh">Reci na primjer:<br>${V_HELP.map(x => '„' + x + '“').join('<br>')}</p>`;
 let vrec = null, vtm = 0;
 const noVoice = n => { try { if (n === undefined) return +localStorage.getItem('novoice') || 0; localStorage.setItem('novoice', n); } catch {} return 0; }; // koliko puta slušanje nije proradilo
-function voiceStop() { clearTimeout(vtm); const x = vrec; vrec = null; if (x) { try { x.abort(); } catch {} } const m = $('#vmic'); if (m) m.classList.remove('on'); }
+function voiceStop() { clearTimeout(vtm); clearTimeout(vauto); vauto = 0; const x = vrec; vrec = null; if (x) { try { x.abort(); } catch {} } const m = $('#vmic'); if (m) m.classList.remove('on'); }
 const vmsg = t => { if ($('#vmsg')) $('#vmsg').textContent = t; };
-function voiceKeys(focus) { vmsg('Dodirni polje, pa mikrofon 🎤 na tastaturi telefona i reci naredbu.'); if (focus) $('#vin').focus(); }
+/* iPhone, aplikacija s početnog ekrana: slušanje iz weba tamo ne radi, pa koristimo mikrofon na tastaturi */
+const iosApp = () => navigator.standalone === true;
+const voiceSR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+let vauto = 0, vlen = 0;
+function voiceKeys(focus) { vmsg('Dodirni mikrofon 🎤 na tastaturi i reci naredbu. Izvršit će se sama kad završiš.'); const h = $('#vwhy'); if (h) h.hidden = false; vlen = $('#vin').value.length; if (focus) $('#vin').focus(); }
+function voiceTyped(el, e) { // diktat ubacuje cijele riječi odjednom, prsti slovo po slovo
+  const grow = el.value.length - vlen, dict = grow > 1 || (e.data || '').length > 1; vlen = el.value.length;
+  if (vrec) return; const was = !!vauto; clearTimeout(vauto); vauto = 0; if (!el.value.trim() || !(dict || was) || grow < 0) return;
+  vauto = setTimeout(() => { vauto = 0; if ($('#vin') !== el) return; const v = el.value.trim(); if (!v || !voiceReady(v)) return; el.blur(); voiceRun(v); el.value = ''; vlen = 0; vmsg('Čuo sam: „' + v + '“. Dodirni crveni mikrofon za novu naredbu.'); }, 1800);
+}
+const voiceReady = v => !!voiceKind(v) || voiceParse(v).some(c => c.items.length) || (ui.vout || []).some(x => x.ask);
 function voiceSheet() { ui.vsnap = null; ui.vout = [];
-  modal(`<h3>Šta da uradim?</h3><button id="vmic" class="vmic" data-a="vmic" aria-label="Slušaj">${MIC}</button><p id="vmsg" class="muted" role="status" style="text-align:center;margin-bottom:12px"></p>
-    <form id="vform" class="row field"><input id="vin" aria-label="Naredba" placeholder="npr. izbriši mlijeko" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><div id="vres" role="status">${voiceHelp()}</div><button class="btn s" data-a="closem">Gotovo</button>`);
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) $('#vmic').hidden = true;
-  if (!SR || noVoice() >= 2) voiceKeys(true); else voiceListen();
+  modal(`<h3>Šta da uradim?</h3><button id="vmic" class="vmic" data-a="vmic" aria-label="Reci naredbu">${MIC}</button><p id="vmsg" class="muted" role="status" style="text-align:center;margin-bottom:12px"></p>
+    <form id="vform" class="row field"><input id="vin" aria-label="Naredba" placeholder="npr. izbriši mlijeko" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><div id="vres" role="status">${voiceHelp()}</div>
+    <details id="vwhy" class="vwhy" hidden><summary>Nema mikrofona na tastaturi?</summary><ol><li>Postavke › Općenito › Tastatura: uključi <b>Diktiranje</b> (Enable Dictation).</li><li>Na istom mjestu, Tastature: dodaj <b>hrvatski</b> (ili slovenski).</li><li>Vrati se ovdje, dodirni polje i globusom 🌐 izaberi tu tastaturu.</li><li>Mikrofon 🎤 je u donjem desnom uglu tastature.</li></ol>${voiceSR() ? '<button type="button" class="btn s" data-a="vtry">Probaj slušanje bez tastature</button>' : ''}</details><button class="btn s" data-a="closem">Gotovo</button>`);
+  if (!voiceSR() || iosApp() || noVoice() >= 2) voiceKeys(true); else voiceListen();
 }
 function voiceListen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; voiceStop(); if (!SR) { voiceKeys(true); return; }
@@ -1045,11 +1146,11 @@ function voiceListen() {
     $('#vin').value = [...e.results].map(k => k[0].transcript).join(' ').trim();
     if (!res.isFinal) { vtm = setTimeout(() => { try { x.stop(); } catch {} }, 2500); return; }
     done = true; const alts = [...res].map(k => k.transcript.trim()).filter(Boolean); // uzmi varijantu koja pogađa nešto iz zaliha
-    const good = alts.find(k => { const p = voiceParse(k); return p.length && p.every(c => c.items.length && (!/^(del|ask)/.test(c.cmd) || c.items.every(i => voiceFind(i.name, c.cmd === 'dellist' ? S.shop : S.stock).sure.length))); }) || alts.find(k => voiceParse(k).some(c => c.items.length)) || alts[0] || '';
+    const good = alts.find(k => { if (voiceKind(k)) return true; const p = voiceParse(k); return p.length && p.every(c => c.items.length && (!/^(del|ask)/.test(c.cmd) || c.items.every(i => voiceFind(i.name, c.cmd === 'dellist' ? S.shop : S.stock).sure.length))); }) || alts.find(k => voiceParse(k).some(c => c.items.length)) || alts[0] || '';
     $('#vin').value = good; voiceStop(); vmsg('Dodirni mikrofon za novu naredbu.'); if (good) voiceRun(good);
   };
-  x.onerror = e => { if (vrec !== x) return; if (e.error === 'not-allowed') { voiceStop(); vmsg('Mikrofon nije dozvoljen. Možeš koristiti mikrofon 🎤 na tastaturi.'); } else if (e.error === 'no-speech') { voiceStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } else fail(/service|language/.test(e.error)); };
-  x.onend = () => { if (vrec === x && !done) { voiceStop(); vmsg(got ? 'Provjeri tekst i dodirni OK.' : 'Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } };
+  x.onerror = e => { if (vrec !== x) return; if (e.error === 'not-allowed') { voiceStop(); vmsg('Mikrofon nije dozvoljen. Možeš koristiti mikrofon 🎤 na tastaturi.'); } else if (e.error === 'no-speech') { noVoice(noVoice() + 1); voiceStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } else fail(/service|language/.test(e.error)); };
+  x.onend = () => { if (vrec === x && !done) { voiceStop(); if (got) vmsg('Provjeri tekst i dodirni OK.'); else { noVoice(noVoice() + 1); if (noVoice() >= 2) voiceKeys(false); else vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } } };
   try { x.start(); $('#vmic').classList.add('on'); vmsg('Slušam…'); vtm = setTimeout(() => fail(false), 9000); } catch { fail(false); }
 }
 /* ---------- skeniranje barkoda ----------
@@ -1167,9 +1268,17 @@ function vStock() {
   ${S.stock.length ? `<div class="row field"><input id="sq" type="search" aria-label="Pretraži zalihe" placeholder="Pretraži zalihe" autocomplete="off" value="${esc(ui.sq || '')}"><button class="btn addb" data-a="scan" aria-label="Skeniraj barkod">${BAR}</button><button class="btn addb" data-a="sadd" aria-label="Dodaj u zalihe">＋</button></div>` : ''}
   <div id="slist">${stockList()}</div>`;
 }
+function stockHit(q) { // „krump“ nađe i „Krompir“
+  const words = fold(q).split(' ').filter(Boolean), sets = words.map(w => {
+    const v = vf(w), set = new Set(); if (v.length < 3) return set; const c = vcanon(v);
+    if (V_SYN.some(([k]) => k === c)) set.add(c); else V_NOM.forEach(x => { const y = vf(x); if (!y.includes(' ') && y.startsWith(v)) set.add(vcanon(y)); });
+    return set;
+  });
+  return i => { const n = fold(i.name), c = vcanon(i.name).split(' '); return words.every((w, k) => n.includes(w) || c.some(x => sets[k].has(x))) || (words.length > 1 && voiceFind(q, [i]).sure.length > 0); };
+}
 function stockList() {
   if (!S.stock.length) return `<div class="empty"><b>🧊</b>Frižider je prazan.<br>Dodaj šta imaš, ili u Kupovini dodirni „Prebaci kupljeno u zalihe“.</div><button class="btn" data-a="sadd">＋ Dodaj namirnicu</button><button class="btn s bari" data-a="scan">${BAR} Skeniraj barkod</button>`;
-  const words = fold(ui.sq).split(' ').filter(Boolean), hit = i => { const n = fold(i.name); return words.every(w => n.includes(w)); };
+  const words = fold(ui.sq).split(' ').filter(Boolean), hit = stockHit(ui.sq);
   const loc = ui.loc || 'all', all = stockSorted().filter(hit), soon = expiring();
   const food = i => `<button class="food" data-a="sedit" data-id="${i.id}"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><b>${esc(i.name)}</b>${stockQty(i) ? `<small>${esc(stockQty(i))}</small>` : ''}${expBadge(i)}</button>`;
   const shelves = it => { let h = ''; for (let k = 0; k < it.length; k += 3) h += `<div class="shelf">${it.slice(k, k + 3).map(food).join('')}</div>`; return h; };
@@ -1195,11 +1304,10 @@ function stems(s) {
     .filter(w => w.length >= 3 && !STOP.has(w)).map(w => { for (const [re, to] of SYN) if (re.test(w)) return to; const t = w.replace(/(ima|ama|om|em|a|e|i|o|u)$/, ''); return (t.length >= 3 ? t : w).slice(0, 6); });
 }
 function cookResults() {
-  const have = new Map(); ['sol', 'papar', 'voda', 'ulje'].flatMap(stems).forEach(s => have.set(s, 'basic')); ui.extra.flatMap(stems).forEach(s => have.set(s, 'extra')); S.stock.flatMap(i => stems(i.name)).forEach(s => have.set(s, 'stock'));
-  const soon = new Set(expiring().flatMap(i => stems(i.name)));
+  const ex = new Set(expiring().map(i => i.id)), pool = S.stock.map(i => ({n:i.name, k:'stock', soon:ex.has(i.id)})).sort((a, b) => b.soon - a.soon).concat(ui.extra.map(n => ({n, k:'extra'})), ['sol', 'papar', 'voda', 'ulje'].map(n => ({n, k:'basic'})));
   const res = S.recipes.map(r => {
     const ings = lines(r).filter(x => !isHead(x)).map(parseLine); let ok = 0, real = 0, exp = 0; const missing = [];
-    ings.forEach(p => { const hit = stems(p.name).find(s => have.has(s)); if (hit) { ok++; if (have.get(hit) !== 'basic') real++; if (soon.has(hit)) exp++; } else missing.push(p); });
+    ings.forEach(p => { const hit = pool.find(x => covers(x.n, p.name)); if (hit) { ok++; if (hit.k !== 'basic') real++; if (hit.soon) exp++; } else missing.push(p); });
     return {r, total:ings.length, ok, real, exp, missing};
   }).filter(x => x.total && x.real > 0);
   return res.sort((a, b) => ((b.exp > 0) - (a.exp > 0)) || (b.ok / b.total - a.ok / a.total) || a.missing.length - b.missing.length);
@@ -1466,9 +1574,13 @@ document.addEventListener('click', async e => {
         <div class="field"><label for="sexp">Rok trajanja</label><select id="sexp">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select></div><button class="btn">＋ Dodaj</button></form><button class="btn s" data-a="closem">Gotovo</button>`); $('#sname').focus(); break;
     case 'closem': closeModal(); break;
     case 'voice': voiceSheet(); break;
-    case 'vmic': noVoice(0); voiceListen(); break;
+    case 'vmic': if (!voiceSR() || iosApp() || noVoice() >= 2) { $('#vin').value = ''; voiceKeys(true); } else voiceListen(); break;
+    case 'vtry': noVoice(0); voiceListen(); break;
     case 'vundo': voiceUndo(); break;
     case 'vyes': voiceYes(+t.dataset.k, id); render(); voiceOut(ui.vout); break;
+    case 'vleft': { const x = (ui.vout || [])[+t.dataset.k]; if (x) { x.ask = [id]; voiceOut(ui.vout); const f = $('.vleft input'); if (f) f.focus(); } break; }
+    case 'vcook': closeModal(); go('cook'); break;
+    case 'vdisc': closeModal(); ui.dq = t.dataset.n; ui.cat = 'SEARCH'; ui.tab = 'discover'; ui.view = null; render(true); break;
     case 'vall': voiceAll(); render(); voiceOut(ui.vout); break;
     case 'vno': { const l = (ui.vout || []).filter((x, k) => k !== +t.dataset.k); voiceOut(l.length ? l : [{t:'U redu, ništa nije izbrisano.'}]); break; }
     case 'vlist': { if (!ui.vsnap) voiceSnap(); addToShop([{p:parseLine(t.dataset.n), f:1}], ''); render(); const l = ui.vout || [], k = l.findIndex(x => x.buy === t.dataset.n), y = {t:(k >= 0 && /^✓/.test(l[k].t) ? l[k].t + ', ' : '🛒 ') + `na listi za kupovinu: ${t.dataset.n}`, undo:true}; if (k >= 0) l[k] = y; else l.push(y); voiceOut(l); break; }
@@ -1495,6 +1607,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'q') { ui.q = el.value; $('#rgrid').innerHTML = recipeGrid(); }
+  else if (el.id === 'vin') voiceTyped(el, e);
   else if (el.id === 'sq') { ui.sq = el.value; ui.loc = 'all'; $('#slist').innerHTML = stockList(); }
   else if (el.dataset.t && ui.tg) { ui.tg.pan[el.dataset.t] = el.value; refreshScale(false); }
 });
@@ -1506,6 +1619,9 @@ document.addEventListener('submit', async e => {
     const v = $('#sname').value.trim(); if (!v) return; const d = +$('#sexp').value;
     const pl = parseLine(v), bq = pl.qty != null ? toBase(pl, 1) : null; stockAdd(pl.name, bq ? bq.q : null, bq ? bq.u : '', d ? addDays(d) : '', aisleOf(pl.name)); save(); ui.sq = ''; render(); toast(`U zalihama: ${pl.name}`); $('#sname').value = ''; $('#sname').focus(); }
   if (id === 'codeform') { const c = $('#codein').value.replace(/\D/g, ''); if (!eanOk(c)) { scanMsg('Taj broj nije ispravan. Provjeri cifre ispod crtica (8 ili 13).'); return; } $('#codein').value = ''; onCode(c); }
+  if (e.target.classList.contains('vleft')) {
+    const k = +e.target.dataset.k, i = e.target.querySelector('input'), x = (ui.vout || [])[k], b = x && voiceAmount(i.value, voiceOdd1(x));
+    if (b) { voiceLeft(k, b); render(); voiceOut(ui.vout); } else { toast('Upiši količinu, npr. 300 g ili 3'); i.focus(); } return; }
   if (id === 'vform') { const v = $('#vin').value.trim(); if (v) { voiceStop(); $('#vin').blur(); voiceRun(v); } }
   if (id === 'scanform') scanAdd(e.target.dataset.key);
   if (id === 'cform') {
