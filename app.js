@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const APP_V = 30; // isti broj kao u sw.js
+const APP_V = 31; // isti broj kao u sw.js
 const TEST = /[?&]test=1/.test(location.search); // testovi imaju svoju bazu
 const uid = () => Math.random().toString(36).slice(2, 9);
 const DAYS = ['Ponedjeljak','Utorak','Srijeda','Četvrtak','Petak','Subota','Nedjelja'];

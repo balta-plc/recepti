@@ -1,5 +1,5 @@
 // Svaka objava podiže broj verzije: nova verzija se skine cijela, pa tek onda zamijeni staru (dijelovi se ne miješaju).
-const V = 'recepti-v30';
+const V = 'recepti-v31';
 const IMG = 'img-v1', IMG_MAX = 700, LIB = 'img-lib';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'svijet.js', 'podaci.js', 'dodaci.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
   'slova/nunito.woff2', 'slova/nunito-ext.woff2', 'slova/baloo.woff2', 'slova/baloo-ext.woff2', 'slova/caveat.woff2', 'slova/caveat-ext.woff2'];
