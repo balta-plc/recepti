@@ -20,8 +20,9 @@ async function audit() {
     S.prefs.theme = th;
     for (const t of TABS) { ui.tab = t; ui.view = null; render(true); if (t === 'discover') await wait(300); check(th + ' ' + t); }
     ui.tab = 'recipes'; go('recipe', 'r2'); check(th + ' recept'); ui.view = 'cookmode'; ui.step = 0; render(); check(th + ' kuhanje'); ui.draft = fullRecipe(recipe('r2')); go('edit'); check(th + ' uredi');
+    ui.tab = 'discover'; ui.view = null; for (const c of ['SVIJET', 'NOVO']) { ui.cat = c; render(true); await wait(120); check(th + ' ' + c); } ui.dm = svDm(3); go('dmeal'); check(th + ' svjetski recept'); ui.dm = null; ui.cat = 'POP';
     ui.tab = 'stock'; go('cook'); check(th + ' skuhati'); ui.view = null; render();
-    const sheets = {postavke:settingsSheet, kopije:snapSheet, glas:voiceSheet, unos:() => pickSheet(dkey(new Date()), 'l'), slot:() => slotSheet(Object.keys(S.plan)[0], 'l'), predlosci:tplSheet, nasumicno:randSheet, skuhano:() => cookedSheet(recipe('r2')), pitanje:() => { ask('Naslov', 'Tekst', {input:'Polje', ok:'Da'}); }, sukob:syConflict, qr:qrSheet, slika:() => imgPicker('soup')};
+    const sheets = {postavke:settingsSheet, kopije:snapSheet, glas:voiceSheet, unos:() => pickSheet(dkey(new Date()), 'l'), slot:() => slotSheet(Object.keys(S.plan)[0], 'l'), predlosci:tplSheet, nasumicno:randSheet, skuhano:() => cookedSheet(recipe('r2')), pitanje:() => { ask('Naslov', 'Tekst', {input:'Polje', ok:'Da'}); }, sukob:syConflict, qr:qrSheet, slika:() => imgPicker('soup'), zalijepi:ACT.pastask, racun:ACT.receipt, artikli:() => receiptSheet('EUR\nMLEKO 1L 1,09 A\nKRUH 500g 1,79 A\nSKUPAJ 2,88'), pecenje:ACT.oven, podijeli:() => ACT.rshare('r2'), sutra:ACT.ahead, novi:() => { ui.tab = 'recipes'; render(); $('[data-a=addmenu]').click(); }};
     for (const k in sheets) { await sheets[k](); await wait(30); check(th + ' ' + k); closeModal(); }
     for (const q of ['sadd', 'sedit']) { const b = $(`[data-a=${q}]`); if (b) { b.click(); await wait(30); check(th + ' ' + q); closeModal(); } }
     openDrawer(); await wait(260); check(th + ' meni'); closeDrawer(); await wait(260);

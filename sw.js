@@ -1,7 +1,7 @@
 // Svaka objava podiže broj verzije: nova verzija se skine cijela, pa tek onda zamijeni staru (dijelovi se ne miješaju).
-const V = 'recepti-v29';
-const IMG = 'img-v1', IMG_MAX = 350;
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
+const V = 'recepti-v30';
+const IMG = 'img-v1', IMG_MAX = 700, LIB = 'img-lib';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'svijet.js', 'podaci.js', 'dodaci.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
   'slova/nunito.woff2', 'slova/nunito-ext.woff2', 'slova/baloo.woff2', 'slova/baloo-ext.woff2', 'slova/caveat.woff2', 'slova/caveat-ext.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
@@ -35,16 +35,21 @@ async function imgFirst(e) {
         const r2 = await fetch('https://images.weserv.nl/?w=400&url=' + encodeURIComponent(u.hostname + u.pathname.replace(/\/(preview|medium)$/, '')));
         if (r2 && r2.ok) { e.waitUntil(keep(c, req, r2.clone())); return r2; }
       }
+      if (u.hostname === 'images.weserv.nl' && u.searchParams.get('url')) return await fetch('https://' + u.searchParams.get('url'), {mode:'no-cors'});
     } catch {}
     return Response.error();
   }
+}
+async function lib(e) { // čitači (barkod, tekst, QR) ostaju na telefonu
+  const c = await caches.open(LIB), h = await c.match(e.request); if (h) return h;
+  const r = await fetch(e.request); if (r.ok || r.type === 'opaque') e.waitUntil(c.put(e.request, r.clone()).catch(() => {})); return r;
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
   if (/\/(govor|test)\//.test(u.pathname)) return; // model za govor čuva asr.js
   if (u.origin === location.origin) e.respondWith(shell(e));
-  else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e));
-  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector|zxing-wasm)@/.test(u.pathname)) e.respondWith(imgFirst(e)); // čitač barkoda
-  else if (u.hostname === 'cdnjs.cloudflare.com') e.respondWith(imgFirst(e)); // QR kod
+  else if (u.hostname === 'images.weserv.nl' || /\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e));
+  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector@|zxing-wasm@|tesseract\.js)/.test(u.pathname)) e.respondWith(lib(e)); // čitač barkoda i teksta
+  else if (u.hostname === 'cdnjs.cloudflare.com') e.respondWith(lib(e)); // QR kod
 });

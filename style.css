@@ -260,3 +260,14 @@ html.lock{overflow:hidden}
 .btn,.chip,.card,.item,.food,.note,.burg,.fab,.link,.step-b,.glass{touch-action:manipulation}
 .btn:active,.burg:active,.fab:active,.step-b:active,.glass:active{filter:brightness(.92)}
 button,.chip,.food,.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* ---------- v30: svijet, račun, tabela pečenja ---------- */
+.scrollx.subs{margin-bottom:10px}.scrollx.subs .chip{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--fg)}.scrollx.subs .chip.on{background:var(--fg);color:var(--bg);box-shadow:none}
+.note.n3{background:#c9e7ff;color:#0f3350;transform:rotate(-1.2deg)}
+.chip.ah{background:#c9e7ff;color:#0f3350}
+.cred{font-size:13px;line-height:1.5;margin:18px 0 6px}.cred a{color:inherit;font-weight:700;display:flex;align-items:center;min-height:44px}
+a.btn{text-decoration:none}
+.openb{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:6px 14px;font-size:14px;line-height:1.35;margin:10px 0}
+.rci{display:grid;grid-template-columns:28px 1fr 88px;gap:8px;align-items:center;margin-bottom:8px}.rci input{min-height:44px;padding:9px 11px}.rci .rcc{-webkit-appearance:auto;appearance:auto;width:24px;height:24px;min-height:0;padding:0;accent-color:#1f7a4d}.rci .rcq{text-align:right}
+.ov1{align-items:center}.ovn{flex:none;text-align:right;font-variant-numeric:tabular-nums}.ovn b{display:block;font-size:16px}.ovn small{color:var(--muted);font-size:13px}
+.cth{width:52px;height:52px;border-radius:12px;background:var(--raised) center/cover;flex:none;display:grid;place-items:center}
+.qrb.qrw{width:100%;max-width:360px;padding:6px}.qrb.qrw svg{width:100%;height:auto;display:block}
