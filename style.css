@@ -197,7 +197,7 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
 .vmic.lv{animation:none;box-shadow:0 0 0 calc(4px + var(--lv,0)*26px) rgba(196,40,26,.35)}.vbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:0 0 12px}.vbar[hidden]{display:none}.vbar i{display:block;height:100%;width:0;background:#c4281a;transition:width .3s}
 .paper{overflow-x:clip}.item.swi{position:relative}.item.swi:before,.item.swi:after{position:absolute;top:0;bottom:0;width:120px;display:flex;align-items:center;font-weight:800;color:#fff;padding:0 14px;opacity:.65}.item.swi:after{content:"Obriši";left:100%;background:#c4281a}.item.swi:before{content:"Kupljeno";right:100%;justify-content:flex-end;background:#1f7a4d}.item.done.swi:before{content:"Vrati"}.item.swi.go:before,.item.swi.go:after{opacity:1}
 .tu{margin-left:10px;min-height:36px;padding:4px 14px;border-radius:12px;background:#ffe36e;color:#143d33;font-weight:800}
-.vrec{width:100%;text-align:left;min-height:52px}.vr .vh2{font-size:14px;font-weight:400;margin:0 0 8px}
+#vget[hidden],.vmic[hidden],.vbar[hidden]{display:none}.vpick{width:100%;min-height:48px;border-radius:14px;border:0;padding:0 12px;margin:2px 0 8px;background:var(--card);color:var(--fg);font:inherit;font-size:16px}.vrec{width:100%;text-align:left;min-height:52px}.vr .vh2{font-size:14px;font-weight:400;margin:0 0 8px}
 .vr p{font-size:17px;font-weight:700;line-height:1.35;margin:4px 0 6px}.vh{font-size:14.5px;line-height:1.7;margin:4px 0 10px}
 .place{margin:0 -16px;padding:16px 14px 18px}
 .place h2{font-size:23px;margin:0 2px}

@@ -60,15 +60,24 @@ async function load() {
 /* Slušanje s rječnikom: aplikacija pošalje riječi koje očekuje (naredbe, tvoje namirnice, engleska hrana) i kako zvuče.
    Traži se put kroz snimku na kojem poznate riječi dobiju bod po slovu, a sve ostalo ostaje kako je model čuo. */
 let lex = [], pieces = null; const OFF = 3;
-function setLex(list) { // [{w, s:[izgovor], b}]
+function net(full) { // put kroz slova: svaki komad koji model poznaje smije pokriti dio riječi
   if (!pieces) { pieces = new Map(); vocab.forEach((v, id) => { const u = v[0] === '▁', t = (u ? v.slice(1) : v).toLowerCase(); if (!/^[a-zčćžšđ]+$/.test(t)) return; if (!pieces.has(t)) pieces.set(t, []); pieces.get(t).push([id, u]); }); }
-  lex = [];
-  for (const {w, s, b} of list) for (const full of s) {
-    const say = full.replace(/ /g, ''), starts = new Set([0]); full.split(' ').reduce((k, x) => { starts.add(k + x.length); return k + x.length; }, 0);
-    const n = say.length, arcs = []; for (let p = 0; p < n; p++) for (let q = p + 1; q <= Math.min(n, p + 7); q++) for (const [id, u] of pieces.get(say.slice(p, q)) || []) if (!u || starts.has(p)) arcs.push([id, p, q, p === 0 && !u ? -2 : 0]);
-    const mp = [0]; for (let k = 1; k <= n; k++) mp[k] = Math.min(99, ...arcs.filter(x => x[2] === k).map(x => mp[x[1]] + 1)); // cijela riječ u jednom komadu modelu je „jeftina“, pa ne smije dobiti pun bod
-    lex.push({w, n, bonus:b * Math.min(n, 3 * mp[n]) - OFF, arcs, end:Array.from({length:n + 1}, (_, k) => arcs.map((x, i) => x[2] === k ? i : -1).filter(i => i >= 0))});
+  const say = full.replace(/ /g, ''), n = say.length, starts = new Set([0]), arcs = []; full.split(' ').reduce((k, x) => { starts.add(k + x.length); return k + x.length; }, 0);
+  for (let p = 0; p < n; p++) for (let q = p + 1; q <= Math.min(n, p + 7); q++) for (const [id, u] of pieces.get(say.slice(p, q)) || []) if (!u || starts.has(p)) arcs.push([id, p, q, p === 0 && !u ? -2 : 0]);
+  const mp = [0]; for (let k = 1; k <= n; k++) mp[k] = Math.min(99, ...arcs.filter(x => x[2] === k).map(x => mp[x[1]] + 1)); // cijela riječ u jednom komadu modelu je „jeftina“, pa ne smije dobiti pun bod
+  return {n, mp:mp[n], arcs, end:Array.from({length:n + 1}, (_, k) => arcs.map((x, i) => x[2] === k ? i : -1).filter(i => i >= 0))};
+}
+const setLex = list => { lex = list.flatMap(({w, s, b, c}) => s.map(x => { const g = net(x); return {w, c, ...g, bonus:b * Math.min(g.n, 3 * g.mp) - OFF}; })); }; // [{w, s:[izgovor], b, c:naredba}]
+const fresh = x => ({A:new Float64Array(x.arcs.length).fill(NEG), As:new Int32Array(x.arcs.length), B:new Float64Array(x.n + 1).fill(NEG), Bs:new Int32Array(x.n + 1)});
+function step(x, st, lp, o, g0, t, bl) { // jedan korak (80 ms) kroz jednu riječ; vraća najbolji završetak
+  const {A, As, B, Bs} = st, m = x.arcs.length, NA = new Float64Array(m), NS = new Int32Array(m);
+  for (let j = 0; j < m; j++) {
+    const [id, p, , pen] = x.arcs[j]; let v = A[j], s = As[j];
+    if (p === 0) { if (g0 + pen > v) { v = g0 + pen; s = t; } } else { if (B[p] > v) { v = B[p]; s = Bs[p]; } for (const k of x.end[p]) if (A[k] > v && x.arcs[k][0] !== id) { v = A[k]; s = As[k]; } }
+    NA[j] = v + lp[o + id]; NS[j] = s;
   }
+  for (let p = 1; p <= x.n; p++) { let v = B[p], s = Bs[p]; for (const k of x.end[p]) if (A[k] > v) { v = A[k]; s = As[k]; } B[p] = v + bl; Bs[p] = s; }
+  st.A = NA; st.As = NS; let v = NEG, s = 0; for (const k of x.end[x.n]) if (NA[k] > v) { v = NA[k]; s = NS[k]; } return [v, s];
 }
 const CAP = -25, NEG = -1e9;
 function decode(d, L, V, blank) {
@@ -77,26 +86,20 @@ function decode(d, L, V, blank) {
   const free = (a, b) => { let prev = -1, s = ''; for (let t = a; t < b; t++) { const k = best[t]; if (k !== prev && k !== blank) s += vocab[k] || ''; prev = k; } return s.replace(/▁/g, ' '); };
   const raw = free(0, L).trim(); if (!lex.length) return {text:raw, raw};
   const cont = best.map((k, t) => k !== blank && k !== best[t - 1] && /^[a-zčćžšđ]/i.test(vocab[k]) ? 1 : 0);
-  const G = new Float64Array(L + 1), from = new Array(L + 1).fill(null);
-  const st = lex.map(x => ({A:new Float64Array(x.arcs.length).fill(NEG), As:new Int32Array(x.arcs.length), B:new Float64Array(x.n + 1).fill(NEG), Bs:new Int32Array(x.n + 1)}));
+  const G = new Float64Array(L + 1), from = new Array(L + 1).fill(null), st = lex.map(fresh);
   for (let t = 0; t < L; t++) {
     const o = t * V, bl = lp[o + blank]; let g = G[t] - (from[t] && cont[t] ? 4 : 0), f = null;
-    for (let i = 0; i < lex.length; i++) {
-      const x = lex[i], {A, As, B, Bs} = st[i], m = x.arcs.length, NA = new Float64Array(m), NS = new Int32Array(m);
-      for (let j = 0; j < m; j++) {
-        const [id, p, , pen] = x.arcs[j]; let v = A[j], s = As[j];
-        if (p === 0) { if (G[t] + pen > v) { v = G[t] + pen; s = t; } } else { if (B[p] > v) { v = B[p]; s = Bs[p]; } for (const k of x.end[p]) if (A[k] > v && x.arcs[k][0] !== id) { v = A[k]; s = As[k]; } }
-        NA[j] = v + lp[o + id]; NS[j] = s;
-      }
-      for (let p = 1; p <= x.n; p++) { let v = B[p], s = Bs[p]; for (const k of x.end[p]) if (A[k] > v) { v = A[k]; s = As[k]; } B[p] = v + bl; Bs[p] = s; }
-      st[i].A = NA; st[i].As = NS; const {bonus} = x;
-      for (const k of x.end[x.n]) if (NA[k] + bonus > g) { g = NA[k] + bonus; f = {i, s:NS[k], v:NA[k]}; }
-    }
+    for (let i = 0; i < lex.length; i++) { const [v, s] = step(lex[i], st[i], lp, o, G[t], t, bl); if (v + lex[i].bonus > g) { g = v + lex[i].bonus; f = {i, s}; } }
     G[t + 1] = g; from[t + 1] = f;
   }
-  const out = []; let t = L, e = L; while (t > 0) { const f = from[t]; if (!f) { t--; continue; } out.unshift(free(t, e)); out.unshift(' ' + lex[f.i].w + ' '); t = e = f.s; } out.unshift(free(0, e));
+  const out = []; let t = L, e = L, cut = 0; while (t > 0) { const f = from[t]; if (!f) { t--; continue; } if (lex[f.i].c) cut = t; out.unshift(free(t, e)); out.unshift(' ' + lex[f.i].w + ' '); t = e = f.s; } out.unshift(free(0, e));
   const text = out.map((x, i) => i % 2 ? x : out.length > 1 && x.trim().split(/\s+/).every(y => y.length < 3 && !/^(i|u|s|sa|na|od|za|iz|ne|mi|li|da|je|\d+|,)$/i.test(y)) ? (x.includes(',') ? ' , ' : ' ') : x).join('').replace(/\s+/g, ' ').trim(); // slog-dva između poznatih riječi je šum
-  return {text, raw};
+  return {text, raw, tail:cut ? free(cut, L).trim() : '', rank:rank(lp, L, V, blank, cut)};
+}
+let items = []; // tvoji artikli: koji najviše liči na snimljeno, i kad ništa nije sigurno prepoznato
+function rank(lp, L, V, blank, t0) {
+  const best = new Map(); for (const {k, say, off} of items) { const x = net(say), st = fresh(x); let m = NEG; for (let t = t0; t < L; t++) { const v = step(x, st, lp, t * V, 0, t, lp[t * V + blank])[0]; if (v > m) m = v; } const c = m / x.n - off; if (!best.has(k) || best.get(k) < c) best.set(k, c); }
+  return [...best].filter(x => x[1] > -50).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => [k, Math.round(c * 100) / 100]);
 }
 async function run(pcm) {
   const [f, T] = features(pcm), t0 = performance.now();
@@ -105,7 +108,7 @@ async function run(pcm) {
   return {...x, ms:Math.round(t1 - t0), dms:Math.round(performance.now() - t1)};
 }
 onmessage = async e => {
-  const {id, type, pcm, words} = e.data;
+  const {id, type, pcm, words} = e.data; if (e.data.items) items = e.data.items;
   try { busy = (busy || Promise.resolve()).catch(() => {}).then(load); await busy; if (type === 'load') postMessage({type:'ready', id}); else { if (words) setLex(words); postMessage({type:'text', id, ...(await run(pcm))}); } }
   catch (err) { postMessage({type:'error', id, msg:stage + ': ' + String(err && err.message || err).slice(0, 160)}); }
 };
