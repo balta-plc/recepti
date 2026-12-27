@@ -709,6 +709,56 @@ function closeDrawer() { const d = $('#drawer'); if (!d || d.hidden) return; d.c
   addEventListener('touchend', end); addEventListener('touchcancel', end);
 })();
 
+/* ---------- pokreti: tabovi, meni, prozori, lista ---------- */
+const TABS = ['recipes', 'shop', 'stock', 'plan', 'discover'];
+function undoToast(text, undo) { toast(text); const t = $('#toast'), b = document.createElement('button'); b.textContent = 'Vrati'; b.className = 'tu'; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 5000); b.onclick = () => { undo(); t.hidden = true; save(); render(); }; t.append(' ', b); }
+(() => {
+  let g = null; const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wide = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true; return false; };
+  const kind = e => {
+    const el = e.target, x = e.touches[0].clientX; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return null;
+    if (!$('#modal').hidden) { const sh = el.closest('.sheet'); return sh && !wide(el) && !el.closest('video,canvas') ? {k:'sheet', el:sh, top:sh.scrollTop <= 0} : null; }
+    if (!$('#drawer').hidden) return {k:'drawer', el:$('#drawer .dp')};
+    if (ui.view) return null; if (x <= 28) return {k:'menu'};
+    if (wide(el)) return null; const row = ui.tab === 'shop' && el.closest('.paper .item'), btn = row && row.querySelector('[data-a=tshop]');
+    if (btn) return {k:'row', el:row, id:btn.dataset.id}; if (ui.tab === 'plan' && el.closest('.top')) return {k:'week', el:el.closest('.top')}; return {k:'tab', el:$('#main')};
+  };
+  addEventListener('touchstart', e => { g = null; if (e.touches.length !== 1 || document.body.classList.contains('swb')) return; const k = kind(e); if (k) g = {...k, x:e.touches[0].clientX, y:e.touches[0].clientY, t:performance.now(), dx:0, dy:0, on:false}; }, {passive:true});
+  addEventListener('touchmove', e => {
+    if (!g) return; if (e.touches.length !== 1) { drop(); return; } g.dx = e.touches[0].clientX - g.x; g.dy = e.touches[0].clientY - g.y; const ax = Math.abs(g.dx), ay = Math.abs(g.dy);
+    if (!g.on) {
+      if (ax < 10 && ay < 10) return; const ok = g.k === 'sheet' ? g.top && g.dy > 0 && ay > ax * 1.3 : ax > ay * 1.6 && !(g.k === 'drawer' && g.dx > 0) && !(g.k === 'menu' && g.dx < 0);
+      if (!ok) { g = null; return; } g.on = true; if (g.el) g.el.style.transition = 'none'; if (g.k === 'row') g.el.classList.add('swi');
+    }
+    if (e.cancelable) e.preventDefault();
+    if (g.k === 'sheet') g.el.style.transform = `translateY(${Math.max(0, g.dy)}px)`;
+    else if (g.k === 'drawer') g.el.style.transform = `translateX(${Math.min(0, g.dx)}px)`;
+    else if (g.k === 'row') { g.el.style.transform = `translateX(${g.dx}px)`; g.el.classList.toggle('go', Math.abs(g.dx) > 90); }
+    else if (g.k === 'week') g.el.style.transform = `translateX(${g.dx * .4}px)`;
+    else if (g.k === 'tab') { const i = TABS.indexOf(ui.tab), end = g.dx < 0 && i === TABS.length - 1; g.el.style.transform = `translateX(${g.dx * (end ? .15 : .55)}px)`; g.el.style.opacity = String(1 - Math.min(.45, ax / innerWidth)); }
+  }, {passive:false});
+  const clear = el => { if (!el) return; el.style.transition = calm() ? '' : 'transform .18s ease-out, opacity .18s'; el.style.transform = ''; el.style.opacity = ''; el.classList.remove('swi', 'go'); setTimeout(() => { el.style.transition = ''; }, 200); };
+  const drop = () => { const x = g; g = null; if (x && x.on) clear(x.el); };
+  const end = () => {
+    const x = g; if (!x) return; if (!x.on) { g = null; return; } const quick = performance.now() - x.t < 280, d = x.k === 'sheet' ? x.dy : Math.abs(x.dx), go = d > (x.k === 'row' ? 90 : quick ? 45 : x.k === 'sheet' ? 120 : 80);
+    addEventListener('click', stop, {capture:true, once:true}); setTimeout(() => removeEventListener('click', stop, true), 60); if (!go) { drop(); return; } g = null;
+    if (x.k === 'sheet') { x.el.style.transition = 'transform .16s ease-in'; x.el.style.transform = 'translateY(100%)'; setTimeout(() => { if (x.el.isConnected) closeModal(); }, calm() ? 0 : 150); }
+    else if (x.k === 'drawer') { x.el.style.transition = ''; x.el.style.transform = ''; closeDrawer(); }
+    else if (x.k === 'menu') openDrawer();
+    else if (x.k === 'week') { clear(x.el); ui.week += x.dx < 0 ? 1 : -1; render(); }
+    else if (x.k === 'row') {
+      const i = S.shop.find(y => y.id === x.id); if (!i) { clear(x.el); return; }
+      if (x.dx < 0) { const at = S.shop.indexOf(i); S.shop.splice(at, 1); save(); render(); undoToast(`Obrisano: ${i.name}`, () => S.shop.splice(at, 0, i)); } else { i.done = !i.done; save(); render(); }
+    } else {
+      const i = TABS.indexOf(ui.tab) + (x.dx < 0 ? 1 : -1), m = x.el; if (i < 0) { clear(m); openDrawer(); return; } if (i >= TABS.length) { clear(m); return; }
+      ui.tab = TABS[i]; ui.view = null; m.style.transition = 'none'; render(true); m.style.opacity = ''; if (calm()) { m.style.transform = ''; m.style.transition = ''; return; }
+      m.style.transform = `translateX(${x.dx < 0 ? 40 : -40}%)`; m.getBoundingClientRect(); m.style.transition = 'transform .2s ease-out'; m.style.transform = ''; setTimeout(() => { m.style.transition = ''; }, 220);
+    }
+  };
+  const stop = e => { e.stopPropagation(); e.preventDefault(); };
+  addEventListener('touchend', end); addEventListener('touchcancel', drop);
+})();
+
 /* ---------- QR za povezivanje drugog telefona ---------- */
 const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
@@ -879,7 +929,7 @@ const locOf = i => { const a = stockType(i); return a === 'frozen' ? 'freezer' :
    Govor pretvara u tekst telefon (mikrofon u aplikaciji ili na tastaturi), a naredbu razumije ovaj kod, bez AI servisa. */
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>';
 const MICB = `<button class="burg" data-a="voice" aria-label="Glasovna naredba">${MIC}</button>`;
-const V_NUM = {jedan:1, jedna:1, jedno:1, jednu:1, jednog:1, en:1, ena:1, eno:1, enega:1, dva:2, dvije:2, dve:2, dvi:2, tri:3, cetiri:4, cetri:4, stiri:4, pet:5, sest:6, sedam:7, sedem:7, osam:8, osem:8, devet:9, deset:10, dvanaest:12, petnaest:15, dvadeset:20, trideset:30, pedeset:50, sto:100, dvjesto:200, dvesto:200, dvjesta:200, tristo:300, petsto:500, petstotina:500, pola:.5, pol:.5, po:.5, cetvrt:.25, cetrt:.25};
+const V_NUM = {jedan:1, jedna:1, jedno:1, jednu:1, jednog:1, en:1, ena:1, eno:1, enega:1, dva:2, dvije:2, dve:2, dvi:2, tri:3, cetiri:4, cetri:4, stiri:4, pet:5, sest:6, sedam:7, sedem:7, osam:8, osem:8, devet:9, deset:10, dvanaest:12, petnaest:15, dvadeset:20, trideset:30, pedeset:50, sto:100, dvjesto:200, dvesto:200, dvjesta:200, tristo:300, petsto:500, petstotina:500, jedanaest:11, trinaest:13, cetrnaest:14, sesnaest:16, sedamnaest:17, osamnaest:18, devetnaest:19, cetrdeset:40, sezdeset:60, sedamdeset:70, osamdeset:80, devedeset:90, sesto:600, seststo:600, sedamsto:700, osamsto:800, devetsto:900, cetiristo:400, cetristo:400, dvajset:20, stirideset:40, petdeset:50, hiljadu:1000, tisucu:1000, pola:.5, pol:.5, po:.5, cetvrt:.25, cetrt:.25};
 const V_UNIT = [[/^gram\w*$/, 'g'], [/^kil(a|e|o|u|i|ca|ce|cu|ogram\w*)$/, 'kg'], [/^lit(ar|er|ra|re|ri|ro|ru|rov|ara|arsk\w+|rica|ricu)$/, 'l'], [/^(dek\w{0,2}|dekagram\w*|dkg)$/, 'dag'], [/^(deci|decilit\w+)$/, 'dl'], [/^mililit\w+$/, 'ml'], [/^(kos|kosa|kose|kosov|kosi|komadic\w*)$/, 'kom']];
 /* šta se traži: glagoli iz bosanskog, hrvatskog, srpskog i slovenskog, s žargonom (bez kvačica, đ = d) */
 const V_DEL = /^(izbri[sš]|izbrs|zbris|pobris|obris|bris(i|at|ati|em)$|makn|mici|ukloni|uklonit|odstran|otkloni|skini|skinit|skidaj|izbac|zbac|baci$|baca|bacit|bacio|bacil|bacen|hit(i|it|io|il|ila)$|odvrz|odvrg|vrzi|vrgel|vrgl|potros|utros|trosi|porab|iskorist|pojed|pojel|pojeo|pojil|pojest|izjel|izjeo|izila|izio$|popi(o|la|li|smo|l|le|t|ti|jen\w*)$|spi(o|la|li|l)$|smaz(ao|al)|slisti|pokrk|krkn|zdera|sazvak|satr(o|la|li)$|roknu|dokrajc|zavrsi(o|la|lo|li|l)$|skuha(o|la|li|l)$|spek(ao|la|li|el)$|ispek(ao|la|li)$|nesta(o|l|la|lo|li|ne|je)$|ponesta|zmanjka|zmanka|usfali|nema$|nemam|nemamo|nimam|nimamo|nejma|istek|potek(el|la|lo)$|pokvar|propa(o|la|lo|li|l|del|dla)$|ubudal|ubudav|upljesniv|plesniv|splesn|usmrd|skisl[oia]$|uskis|rijesi$|resi$|otaras|gotovo$|gotov$|kaput$|fertik|fertig|konec$|kraj$)/;
@@ -937,9 +987,14 @@ function voiceText(raw) { // brojevi i mjere riječima -> 2 l, 500 g
   w.forEach((x, i) => {
     const f = vf(x), u = V_UNIT.find(([re]) => re.test(f)), last = out[out.length - 1];
     if (u) { if (!/^[\d.]+$/.test(last || '')) out.push('1'); out.push(u[1]); return; }
-    if (f === 'po' && !V_UNIT.some(([re]) => re.test(vf(w[i + 1] || '')))) return;
+    if (f === 'po' && last !== 'i' && !V_UNIT.some(([re]) => re.test(vf(w[i + 1] || '')))) return;
     out.push(V_NUM[f] !== undefined ? String(V_NUM[f]) : x);
   });
+  for (let i = 1; i < out.length; i++) { // „dvadeset tri“ -> 23, „kilo i po“ -> 1.5 kg
+    const n = k => /^\d+(\.\d+)?$/.test(out[k] || '') ? +out[k] : 0, a = n(i - 1), b = n(i);
+    if (a >= 1000 && a % 1000 === 0 && b >= 1 && b < 1000 || a >= 100 && a % 100 === 0 && b >= 1 && b < 100 || a >= 20 && a < 100 && a % 10 === 0 && b >= 1 && b < 10) { out.splice(i - 1, 2, String(a + b)); i = Math.max(0, i - 2); continue; }
+    if (out[i] === 'i' && n(i + 1) === .5) { const k = n(i - 1) ? i - 1 : UNITS[out[i - 1]] && n(i - 2) ? i - 2 : -1; if (k >= 0) { out[k] = String(n(k) + .5); out.splice(i, 2); i--; } }
+  }
   return out.filter((x, i) => !(V_BOX.test(vf(x)) && out[i + 1] && !/^(za|,|i)$/.test(out[i + 1]) && !vtype(vf(out[i + 1])))); // „flaša vode“ -> „vode“
 }
 const voiceKnown = () => [...S.stock, ...S.shop].map(i => i.name).concat(Object.values(S.codes).map(c => c.n), Object.values(OFF_CAT));
@@ -1115,27 +1170,99 @@ function voiceOut(l) {
   box.innerHTML = l.map((x, k) => `<div class="vr">${x.ask ? ask(x, k) : `<p>${esc(x.t).replace(/\n/g, '<br>')}</p>`}${(x.recs || []).map(y => `<button class="vask vrec" data-a="ropen" data-id="${y.r.id}"><span class="sp"><b>${esc(y.r.title)}</b>${y.s ? `<small>${esc(y.s)}</small>` : ''}</span><span aria-hidden="true">›</span></button>`).join('')}${x.cook ? `<button class="btn s" data-a="vcook">${esc(x.cook)}</button>` : ''}${x.disc ? `<button class="btn s" data-a="vdisc" data-n="${esc(x.disc)}">🔍 Traži „${esc(x.disc)}“ u Otkrij</button>` : ''}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('') + (one > 1 ? `<button class="btn" data-a="vall">Potvrdi sve (${one})</button>` : '')
     + (l.some(x => x.undo) ? '<button class="btn s" data-a="vundo">↩︎ Vrati</button>' : '') + (l.some(x => x.help) ? voiceHelp() : '');
 }
-const voiceHelp = () => `<p class="muted vh">Reci na primjer:<br>${V_HELP.map(x => '„' + x + '“').join('<br>')}</p>`;
+const voiceHelp = () => `<p class="muted vh">Reci na primjer:<br>${V_HELP.map(x => '„' + x + '“').join('<br>')}</p><p class="muted" style="font-size:12px;margin-bottom:8px">Prepoznavanje govora: NVIDIA FastConformer hr (CC BY 4.0), prilagođeno za preglednik.</p>`;
 let vrec = null, vtm = 0;
 const noVoice = n => { try { if (n === undefined) return +localStorage.getItem('novoice') || 0; localStorage.setItem('novoice', n); } catch {} return 0; }; // koliko puta slušanje nije proradilo
-function voiceStop() { clearTimeout(vtm); clearTimeout(vauto); vauto = 0; const x = vrec; vrec = null; if (x) { try { x.abort(); } catch {} } const m = $('#vmic'); if (m) m.classList.remove('on'); }
+function voiceStop() { micStop(); ASR.my = null; clearTimeout(ASR.tm); if (ASR.w && !ASR.busy) ASR.tm = setTimeout(asrFree, 120000); clearTimeout(vtm); clearTimeout(vauto); vauto = 0; const x = vrec; vrec = null; if (x) { try { x.abort(); } catch {} } const m = $('#vmic'); if (m) m.classList.remove('on'); }
 const vmsg = t => { if ($('#vmsg')) $('#vmsg').textContent = t; };
-/* iPhone, aplikacija s početnog ekrana: slušanje iz weba tamo ne radi, pa koristimo mikrofon na tastaturi */
+/* iPhone, aplikacija s početnog ekrana: Appleovo prepoznavanje tamo ne radi, pa glas snimimo sami i prepoznamo na telefonu (asr.js) */
 const iosApp = () => navigator.standalone === true;
 const voiceSR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+const asrFlag = v => { try { if (v === undefined) return localStorage.getItem('asr') || ''; localStorage.setItem('asr', v); } catch {} return ''; }; // '' nema modela, '1' spreman, 'x' pao pri učitavanju
+const ownMic = () => asrFlag() === '1' || !voiceSR() || iosApp() || noVoice() >= 2;
+const ASR = {w:null, ready:false, busy:false, n:0, size:131255950, seq:0, wait:new Map(), tm:0};
+function asrSend(type, pcm) {
+  clearTimeout(ASR.tm);
+  if (!ASR.w) {
+    ASR.w = new Worker('asr.js'); const all = m => { ASR.wait.forEach(p => p[1](new Error(m))); ASR.wait.clear(); };
+    ASR.w.onerror = e => { all(e.message || 'worker'); asrFree(); };
+    ASR.w.onmessage = ({data:d}) => {
+      if (d.type === 'progress') { ASR.n = d.n; ASR.size = d.size; asrBar(); return; }
+      if (d.type === 'init') { asrFlag('x'); vmsg('Pripremam…'); return; } // ako telefon ovdje ostane bez memorije, znaćemo sljedeći put
+      const p = ASR.wait.get(d.id); ASR.wait.delete(d.id); if (d.type !== 'error') { ASR.ready = true; asrFlag('1'); }
+      if (p) d.type === 'error' ? p[1](new Error(d.msg)) : p[0](d);
+    };
+  }
+  const id = ++ASR.seq; return new Promise((ok, no) => { ASR.wait.set(id, [ok, no]); ASR.w.postMessage({id, type, pcm}, pcm ? [pcm.buffer] : []); });
+}
+function asrFree() { if (ASR.w) ASR.w.terminate(); ASR.w = null; ASR.ready = false; ASR.busy = false; }
+function asrBar() { const b = $('#vbar'); if (!b) return; const p = Math.min(100, Math.round(ASR.n / ASR.size * 100)); b.hidden = false; b.firstElementChild.style.width = p + '%'; vmsg(`Preuzimam… ${p}% (${Math.round(ASR.n / 1e6)} od ${Math.round(ASR.size / 1e6)} MB). Ne zatvaraj aplikaciju.`); }
+async function asrGet() { // jednom preuzmi model
+  if (ASR.busy) return; ASR.busy = true; const g = $('#vget'); if (g) g.hidden = true; ASR.n = 0; asrBar(); let lock = null;
+  try { lock = navigator.wakeLock ? await navigator.wakeLock.request('screen').catch(() => null) : null; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); await asrSend('load'); vmsg('Spremno! Dodirni crveni mikrofon i govori.'); toast('Glasovne naredbe su spremne'); const m = $('#vmic'); if (m) m.hidden = false; }
+  catch (e) { asrFree(); vmsg(navigator.onLine ? 'Preuzimanje nije uspjelo. Pokušaj ponovo, nastavit će gdje je stalo.' : 'Nema interneta. Preuzimanje će nastaviti gdje je stalo.'); const g = $('#vget'); if (g) g.hidden = false; console.warn('asr', e); }
+  ASR.busy = false; if (lock) lock.release().catch(() => {}); const b = $('#vbar'); if (b) b.hidden = true;
+}
+function voiceSnapWords(t) { // „čokovada“ -> „čokolada“: nepoznatu riječ zamijeni poznatom ako se razlikuje za jedno slovo
+  const words = [...new Set([...S.stock, ...S.shop].map(i => i.name).concat(V_NOM).flatMap(n => n.toLowerCase().split(/[^a-zčćžšđ]+/)).filter(w => w.length > 3))], RX = [...V_UNIT.map(u => u[0]), V_LIST, V_HOME, V_BOX, V_COOK, V_RWORD, V_Q], verbs = 'izbriši zbriši pobriši obriši makni ukloni skini izbaci baci potrošio potrošila potrošili porabil pojeo pojela popio popila nestalo zmanjkalo pokvarilo dodaj stavi ubaci treba trebam rabim kupio kupila kupili fali'.split(' ');
+  const known = f => f.length < 4 || V_NUM[f] !== undefined || V_FILL.has(f) || vtype(f) || RX.some(x => x.test(f)) || V_SYN.some(([, x]) => x.test(f)) || /^(istic|istek|recept|sedmic|tjed|teden|sutra|imaju)/.test(f) || words.some(w => kcut(vf(w)) === kcut(f));
+  return t.split(' ').map((w, k) => { const m = w.match(/^(.*?)([.,?!]*)$/), f = vf(m[1]); if (known(f)) return w; const c = (k < 2 && verbs.find(x => near(vf(x), f))) || words.find(x => near(vf(x), f)) || words.find(x => vf(x).length > 4 && near(kcut(vf(x)), kcut(f))); return c ? c + m[2] : w; }).join(' ');
+}
+const ST = {rec:null};
+function micStop() { const x = ST.rec; ST.rec = null; if (!x) return; clearInterval(x.tm); try { x.node && x.node.disconnect(); x.src && x.src.disconnect(); } catch {} if (x.stream) x.stream.getTracks().forEach(t => t.stop()); if (x.ctx && x.ctx.state !== 'closed') x.ctx.close().catch(() => {}); const m = $('#vmic'); if (m) { m.classList.remove('on', 'lv'); m.style.removeProperty('--lv'); } }
+async function micStart() { // snima dok govoriš, sam stane kad ušutiš
+  voiceStop(); const x = ST.rec = {parts:[], n:0, t0:performance.now(), spoke:0, last:0, floor:.02}; vmsg('Uključujem mikrofon…');
+  if (!ASR.ready) asrSend('load').catch(() => {}); // učitava se dok govoriš
+  try {
+    x.ctx = new (window.AudioContext || window.webkitAudioContext)(); x.ctx.resume().catch(() => {});
+    const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+    if (ST.rec !== x) { st.getTracks().forEach(t => t.stop()); x.ctx.close().catch(() => {}); return; }
+    x.stream = st; if (x.ctx.state !== 'running') await x.ctx.resume(); x.rate = x.ctx.sampleRate; x.src = x.ctx.createMediaStreamSource(st); x.node = x.ctx.createScriptProcessor(2048, 1, 1); x.t0 = performance.now();
+    x.node.onaudioprocess = e => {
+      if (ST.rec !== x) return; const d = e.inputBuffer.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; const v = Math.sqrt(s / d.length), now = performance.now();
+      x.parts.push(new Float32Array(d)); x.n += d.length; x.floor = v < x.floor ? x.floor * .7 + v * .3 : Math.min(.03, x.floor * 1.004);
+      const loud = v > Math.max(.006, x.floor * 2.6); if (loud) { if (!x.spoke || (x.spoke < 3 && now - x.last > 400)) { x.spoke = 0; x.from = x.n - d.length; } x.spoke++; x.last = now; x.to = x.n; if (x.spoke === 3) vmsg('Slušam…'); } const m = $('#vmic'); if (m) m.style.setProperty('--lv', Math.min(1, v * 9).toFixed(2));
+    };
+    x.src.connect(x.node); x.node.connect(x.ctx.destination); const m = $('#vmic'); if (m) m.classList.add('on', 'lv'); vmsg('Govori…');
+    x.tm = setInterval(() => {
+      if (ST.rec !== x) return; const now = performance.now(), dur = now - x.t0;
+      if (!x.n && dur > 3000) { micStop(); vmsg('Mikrofon ne šalje zvuk. Zatvori i ponovo otvori aplikaciju.'); }
+      else if (x.spoke < 3 && dur > 7000) { micStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); }
+      else if ((x.spoke >= 3 && now - x.last > 1100) || dur > 12000) micDone();
+    }, 100);
+  } catch (e) { if (ST.rec !== x) return; micStop(); vmsg(/NotAllowed|Security/.test(e.name) ? 'Mikrofon nije dozvoljen. Zatvori i otvori aplikaciju, pa kad telefon pita, dodirni „Dozvoli“.' : /NotFound/.test(e.name) ? 'Ovaj uređaj nema mikrofon.' : 'Mikrofon se nije uključio (' + (e.name || 'greška') + '). Probaj opet.'); }
+}
+async function to16k(parts, n, rate) {
+  const a = new Float32Array(n); let o = 0; parts.forEach(p => { a.set(p, o); o += p.length; }); if (rate === 16000) return a;
+  try { const c = new OfflineAudioContext(1, Math.ceil(n * 16000 / rate), 16000), b = c.createBuffer(1, n, rate), s = c.createBufferSource(); b.copyToChannel(a, 0); s.buffer = b; s.connect(c.destination); s.start(); return new Float32Array((await c.startRendering()).getChannelData(0)); }
+  catch { const k = rate / 16000, r = new Float32Array(Math.floor(n / k)); for (let i = 0; i < r.length; i++) { const f = Math.floor(i * k), t = Math.max(f + 1, Math.floor((i + 1) * k)); let v = 0; for (let j = f; j < t; j++) v += a[j]; r[i] = v / (t - f); } return r; }
+}
+async function micDone() {
+  const x = ST.rec; if (!x) return; micStop(); if (!x.n) { vmsg('Dodirni mikrofon i govori.'); return; } const my = ASR.my = {}; vmsg(ASR.ready ? 'Razmišljam…' : 'Učitavam prepoznavanje…');
+  try {
+    const cut = (await to16k(x.parts, x.n, x.rate)), k = 16000 / x.rate, pcm = x.spoke >= 3 ? cut.slice(Math.max(0, Math.floor(x.from * k) - 4000), Math.ceil(x.to * k) + 5600) : cut; let pk = 0; for (const v of pcm) if (Math.abs(v) > pk) pk = Math.abs(v); if (pk > .0005) for (let i = 0; i < pcm.length; i++) pcm[i] *= .8 / pk;
+    const {text} = await asrSend('run', pcm); if (ASR.my !== my || !$('#vin')) return; const heard = text.replace(/\s+([.,!?])/g, '$1').replace(/[.,!]+$/, '').trim(), v = voiceSnapWords(heard);
+    if (!v) { vmsg('Nisam razumio. Dodirni mikrofon i probaj opet.'); return; } $('#vin').value = v; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); voiceRun(v);
+  } catch (e) { console.warn('asr', e); if (ASR.my !== my) return; asrFree(); vmsg('Prepoznavanje nije uspjelo. Probaj opet.'); }
+}
 let vauto = 0, vlen = 0;
-function voiceKeys(focus) { vmsg('Dodirni mikrofon 🎤 na tastaturi i reci naredbu. Izvršit će se sama kad završiš.'); const h = $('#vwhy'); if (h) h.hidden = false; vlen = $('#vin').value.length; if (focus) $('#vin').focus(); }
+function voiceKeys() { noVoice(2); if (asrFlag() === '1') vmsg('Dodirni mikrofon i govori.'); else voiceOffer(); }
+function voiceOffer() { // prvi put: ponudi preuzimanje
+  const g = $('#vget'), m = $('#vmic'); if (!g) return; m.hidden = true; if (ASR.busy) { asrBar(); return; } g.hidden = false; if (asrFlag() === 'x') g.textContent = '↻ Probaj opet';
+  vmsg(asrFlag() === 'x' ? 'Prošli put telefon nije uspio učitati prepoznavanje govora (vjerovatno memorija). Zatvori druge aplikacije i probaj opet.' : 'Prvi put treba preuzeti prepoznavanje govora: 131 MB, besplatno i samo jednom. Poslije radi i bez interneta, a tvoj glas ostaje na telefonu.');
+}
 function voiceTyped(el, e) { // diktat ubacuje cijele riječi odjednom, prsti slovo po slovo
   const grow = el.value.length - vlen, dict = grow > 1 || (e.data || '').length > 1; vlen = el.value.length;
   if (vrec) return; const was = !!vauto; clearTimeout(vauto); vauto = 0; if (!el.value.trim() || !(dict || was) || grow < 0) return;
-  vauto = setTimeout(() => { vauto = 0; if ($('#vin') !== el) return; const v = el.value.trim(); if (!v || !voiceReady(v)) return; el.blur(); voiceRun(v); el.value = ''; vlen = 0; vmsg('Čuo sam: „' + v + '“. Dodirni crveni mikrofon za novu naredbu.'); }, 1800);
+  vauto = setTimeout(() => { vauto = 0; if ($('#vin') !== el) return; const v = el.value.trim(); if (!v || !voiceReady(v)) return; el.blur(); voiceRun(v); el.value = ''; vlen = 0; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); }, 1800);
 }
 const voiceReady = v => !!voiceKind(v) || voiceParse(v).some(c => c.items.length) || (ui.vout || []).some(x => x.ask);
 function voiceSheet() { ui.vsnap = null; ui.vout = [];
   modal(`<h3>Šta da uradim?</h3><button id="vmic" class="vmic" data-a="vmic" aria-label="Reci naredbu">${MIC}</button><p id="vmsg" class="muted" role="status" style="text-align:center;margin-bottom:12px"></p>
+    <div id="vbar" class="vbar" hidden><i></i></div><button id="vget" class="btn" data-a="vget" hidden>⬇︎ Preuzmi (najbolje preko Wi-Fija)</button>
     <form id="vform" class="row field"><input id="vin" aria-label="Naredba" placeholder="npr. izbriši mlijeko" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><div id="vres" role="status">${voiceHelp()}</div>
-    <details id="vwhy" class="vwhy" hidden><summary>Nema mikrofona na tastaturi?</summary><ol><li>Postavke › Općenito › Tastatura: uključi <b>Diktiranje</b> (Enable Dictation).</li><li>Na istom mjestu, Tastature: dodaj <b>hrvatski</b> (ili slovenski).</li><li>Vrati se ovdje, dodirni polje i globusom 🌐 izaberi tu tastaturu.</li><li>Mikrofon 🎤 je u donjem desnom uglu tastature.</li></ol>${voiceSR() ? '<button type="button" class="btn s" data-a="vtry">Probaj slušanje bez tastature</button>' : ''}</details><button class="btn s" data-a="closem">Gotovo</button>`);
-  if (!voiceSR() || iosApp() || noVoice() >= 2) voiceKeys(true); else voiceListen();
+    <button class="btn s" data-a="closem">Gotovo</button>`);
+  if (!ownMic()) voiceListen(); else if (asrFlag() === '1') micStart(); else voiceOffer();
 }
 function voiceListen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; voiceStop(); if (!SR) { voiceKeys(true); return; }
@@ -1149,7 +1276,7 @@ function voiceListen() {
     const good = alts.find(k => { if (voiceKind(k)) return true; const p = voiceParse(k); return p.length && p.every(c => c.items.length && (!/^(del|ask)/.test(c.cmd) || c.items.every(i => voiceFind(i.name, c.cmd === 'dellist' ? S.shop : S.stock).sure.length))); }) || alts.find(k => voiceParse(k).some(c => c.items.length)) || alts[0] || '';
     $('#vin').value = good; voiceStop(); vmsg('Dodirni mikrofon za novu naredbu.'); if (good) voiceRun(good);
   };
-  x.onerror = e => { if (vrec !== x) return; if (e.error === 'not-allowed') { voiceStop(); vmsg('Mikrofon nije dozvoljen. Možeš koristiti mikrofon 🎤 na tastaturi.'); } else if (e.error === 'no-speech') { noVoice(noVoice() + 1); voiceStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } else fail(/service|language/.test(e.error)); };
+  x.onerror = e => { if (vrec !== x) return; if (e.error === 'not-allowed') { voiceStop(); vmsg('Mikrofon nije dozvoljen. Dozvoli ga kad telefon pita.'); } else if (e.error === 'no-speech') { noVoice(noVoice() + 1); voiceStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } else fail(/service|language/.test(e.error)); };
   x.onend = () => { if (vrec === x && !done) { voiceStop(); if (got) vmsg('Provjeri tekst i dodirni OK.'); else { noVoice(noVoice() + 1); if (noVoice() >= 2) voiceKeys(false); else vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } } };
   try { x.start(); $('#vmic').classList.add('on'); vmsg('Slušam…'); vtm = setTimeout(() => fail(false), 9000); } catch { fail(false); }
 }
@@ -1574,8 +1701,8 @@ document.addEventListener('click', async e => {
         <div class="field"><label for="sexp">Rok trajanja</label><select id="sexp">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select></div><button class="btn">＋ Dodaj</button></form><button class="btn s" data-a="closem">Gotovo</button>`); $('#sname').focus(); break;
     case 'closem': closeModal(); break;
     case 'voice': voiceSheet(); break;
-    case 'vmic': if (!voiceSR() || iosApp() || noVoice() >= 2) { $('#vin').value = ''; voiceKeys(true); } else voiceListen(); break;
-    case 'vtry': noVoice(0); voiceListen(); break;
+    case 'vmic': if (ST.rec) micDone(); else if (!ownMic()) voiceListen(); else if (asrFlag() === '1') micStart(); else voiceOffer(); break;
+    case 'vget': asrGet(); break;
     case 'vundo': voiceUndo(); break;
     case 'vyes': voiceYes(+t.dataset.k, id); render(); voiceOut(ui.vout); break;
     case 'vleft': { const x = (ui.vout || [])[+t.dataset.k]; if (x) { x.ask = [id]; voiceOut(ui.vout); const f = $('.vleft input'); if (f) f.focus(); } break; }
