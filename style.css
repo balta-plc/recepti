@@ -188,6 +188,11 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
 .cam{position:relative;height:min(38vh,300px);border-radius:16px;overflow:hidden;background:#0c1614;margin-bottom:10px}.cam[hidden]{display:none}.cam.off{height:0;margin:0}
 .cam video{width:100%;height:100%;object-fit:cover;display:block}.cam i{position:absolute;left:12%;right:12%;top:28%;bottom:28%;border:3px solid #ffe36e;border-radius:12px}
 #scmsg{font-size:14.5px;line-height:1.4;margin-bottom:10px}#scres .field input{min-width:0}
+.vmic{display:grid;place-items:center;width:92px;height:92px;margin:4px auto 10px;border-radius:50%;color:#fff;background:radial-gradient(circle at 35% 28%,#f0563f,#c4281a 62%);box-shadow:0 5px 10px rgba(0,0,0,.28)}.vmic[hidden]{display:none}
+.vmic svg{width:42px;height:42px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.vmic.on{animation:vp 1.3s ease-out infinite}
+@keyframes vp{0%{box-shadow:0 0 0 0 rgba(196,40,26,.55)}100%{box-shadow:0 0 0 26px rgba(196,40,26,0)}}
+@media(prefers-reduced-motion:reduce){.vmic.on{animation:none;outline:4px solid #ffe36e}}
+.vr p{font-size:17px;font-weight:700;line-height:1.35;margin:4px 0 6px}.vh{font-size:14.5px;line-height:1.7;margin:4px 0 10px}
 .place{margin:0 -16px;padding:16px 14px 18px}
 .place h2{font-size:23px;margin:0 2px}
 .bays{display:flex;flex-wrap:wrap;align-items:flex-end}

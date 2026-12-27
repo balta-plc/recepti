@@ -165,8 +165,8 @@ const cache = {};
 
 /* ---------- pomoćne ---------- */
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
-function modal(html) { scanStop(); const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
-function closeModal() { scanStop(); $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function modal(html) { scanStop(); voiceStop(); const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
+function closeModal() { scanStop(); voiceStop(); $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 const img = u => u ? `style="background-image:url('${esc(u)}')"` : '';
 const smallImg = u => u ? String(u).replace(/\/(1280|960)px-/, '/500px-') : u; // za male kartice ne treba puna slika
 const recipe = id => S.recipes.find(r => r.id === id);
@@ -441,7 +441,7 @@ function vShop() {
   const open = S.shop.filter(i => !i.done), done = S.shop.filter(i => i.done);
   const row = i => `<div class="item ${i.done?'done':''}"><button class="row sp" style="text-align:left" data-a="tshop" data-id="${i.id}" aria-pressed="${i.done}"><span class="cb ${i.done?'on':''}">${i.done?'✓':''}</span><span class="sp"><span class="tx">${esc(shopText(i))}</span>${i.from && i.from.length && !i.done ? `<small class="muted" style="display:block;font-size:11px">${esc(i.from.slice(0, 2).join(', '))}${i.from.length > 2 ? '…' : ''}</small>` : ''}</span></button>${i.done ? `<button class="ai" data-a="one2stock" data-id="${i.id}" aria-label="Prebaci u zalihe">📦</button>` : `<button class="ai" data-a="cyc" data-id="${i.id}" aria-label="Promijeni odjeljak">${(AISLES.find(a => a[0] === i.aisle) || AISLES[AISLES.length - 1])[1]}</button>`}</div>`;
   const groups = AISLES.map(([k, e, n]) => [e, n, open.filter(i => (i.aisle || 'other') === k)]).filter(g => g[2].length);
-  return `${hdr('Kupovina', `<button class="burg" data-a="shareshop" aria-label="Podijeli listu">↗︎</button>`)}
+  return `${hdr('Kupovina', `${MICB}<button class="burg" data-a="shareshop" aria-label="Podijeli listu">↗︎</button>`)}
   ${S.shop.length ? `<div class="sum"><b>${open.length} za kupiti</b><span>${done.length} kupljeno</span><i style="width:${Math.round(done.length / S.shop.length * 100)}%"></i></div>` : ''}
   <form id="shopform" class="row field"><input id="shopin" placeholder="npr. 2 jaja ili mlijeko" aria-label="Nova stavka" autocomplete="off"><button class="btn" aria-label="Dodaj" style="width:auto;margin:0;padding:12px 18px">＋</button></form>
   ${done.length ? `<button class="btn" style="margin-top:0" data-a="shop2stock">📦 Prebaci kupljeno u zalihe (${done.length})</button>` : ''}
@@ -681,7 +681,7 @@ function drawerHTML() {
   return `<div class="dbk" data-a="menuclose"></div><nav class="dp" aria-label="Meni">
     <div class="dme"><div class="dlogo">🍲</div><div><b>Recepti</b><small>${S.recipes.length} recepata · ${syOn() ? 'sinhronizovano' : 'na ovom telefonu'}</small></div></div>
     <div class="dsec">Kuhanje</div>
-    ${it('cook', '', '🍳', 'Šta mogu skuhati?')}${it('rand', '', '🎲', 'Šta da kuham?')}${it('new', '', '✍️', 'Novi recept')}${it('linkask', '', '🔗', 'Uvezi s linka')}${it('tpl', '', '📋', 'Predlošci plana')}
+    ${it('voice', '', '🎤', 'Glasovna naredba')}${it('cook', '', '🍳', 'Šta mogu skuhati?')}${it('rand', '', '🎲', 'Šta da kuham?')}${it('new', '', '✍️', 'Novi recept')}${it('linkask', '', '🔗', 'Uvezi s linka')}${it('tpl', '', '📋', 'Predlošci plana')}
     <div class="dsec">Podaci</div>
     ${it('qr', '', '📱', 'Poveži drugi telefon')}${it('export', '', '⬆︎', 'Sigurnosna kopija')}${it('settings', '', '⚙️', 'Postavke')}
   </nav>`;
@@ -876,6 +876,143 @@ const expiring = (n = 3) => S.stock.filter(i => { const d = daysLeft(i.exp); ret
 // mjesto u kuhinji se samo prikazuje (izvodi se iz vrste namirnice), podaci se ne mijenjaju
 const LOCS = [['all','Sve'],['fridge','🧊 Frižider'],['freezer','❄️ Zamrzivač'],['pantry','🥫 Špajz']];
 const locOf = i => { const a = stockType(i); return a === 'frozen' ? 'freezer' : ['meat','fish','dairy','produce'].includes(a) ? 'fridge' : 'pantry'; };
+/* ---------- glasovne naredbe ----------
+   Govor pretvara u tekst telefon (mikrofon u aplikaciji ili na tastaturi), a naredbu razumije ovaj kod, bez AI servisa. */
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>';
+const MICB = `<button class="burg" data-a="voice" aria-label="Glasovna naredba">${MIC}</button>`;
+const V_NUM = {jedan:1, jedna:1, jedno:1, jednu:1, dva:2, dvije:2, dve:2, tri:3, cetiri:4, stiri:4, pet:5, sest:6, sedam:7, osam:8, devet:9, deset:10, dvanaest:12, petnaest:15, dvadeset:20, trideset:30, pedeset:50, sto:100, dvjesto:200, dvesto:200, tristo:300, petsto:500, pola:.5, pol:.5};
+const V_UNIT = [[/^gram(a|i|ov)?$/, 'g'], [/^kil(a|e|o|u|ogram\w*)$/, 'kg'], [/^lit(ar|ra|re|ri|ara|ru|er|ra)$/, 'l'], [/^(dek|dekagram)a?$/, 'dag'], [/^(deci|decilit\w+)$/, 'dl'], [/^mililit\w+$/, 'ml']];
+const V_LIST = '(?:list\\w*|spis(?:ak|k\\w*)|popis\\w*|kupovin\\w*|kosaric\\w*|seznam\\w*)', V_HOME = '(?:zalih\\w*|zalog\\w*|friz\\w*|hladnjak\\w*|hladiln\\w*|zamrzivac\\w*|spajz\\w*|smocnic\\w*)';
+const V_DEL = /^(izbris|izbrs|obris|brisi|makni|ukloni|odstran|skini|izbac|potros|porab|pojed|pojel|popi(o|la|li|smo)$|bacio|bacil|baci$|nestal|ponestal|zmanjkal|nema$|nemam|nemamo|istros)/;
+const V_BUY = /^(treba|trebam|trebamo|rabim|kupi$|kupiti|kupit$|kupimo|nabav)/, V_GOT = /^(kupio|kupila|kupili|kupil|donio|donijel)/, V_ADD = /^(dodaj|dodat|ubaci|stavi|upis|zapis|napis|unesi)/;
+const V_FILL = new Set('sam smo je su si molim te mi nam me se da li ja mu vise sve svu svo svi jos opet i a pa ti to ono ima imam imamo iz sa s na u hej ok okej hajde daj moze mozes zelim hocu sad sada danas jel ga ih kuci'.split(' '));
+const vf = w => fold(w).replace(/dj/g, 'd');
+function voiceText(raw) { // brojevi i mjere riječima -> 2 l, 500 g
+  const w = String(raw).toLowerCase().replace(/(\d),(\d)/g, '$1.$2').replace(/[!?;:"„“”]|\.(?!\d)/g, ' ').replace(/,/g, ' , ').split(/\s+/).filter(Boolean), out = [];
+  w.forEach(x => {
+    const f = vf(x), u = V_UNIT.find(([re]) => re.test(f)), last = out[out.length - 1];
+    if (u) { if (!/^[\d.]+$/.test(last || '')) out.push('1'); out.push(u[1]); } else out.push(V_NUM[f] !== undefined ? String(V_NUM[f]) : x);
+  });
+  return out;
+}
+function voiceParse(raw) {
+  let w = voiceText(raw); const f = w.map(vf), all = f.join(' '), has = re => f.some(x => re.test(x));
+  const list = new RegExp('(^| )' + V_LIST).test(all), home = new RegExp('(^| )' + V_HOME).test(all);
+  const ask = /(^| )(imam|imamo|ima) li( |$)|^(jel |je l |da li |ali )(imam|imamo|ima)( |$)|koliko (jos )?(imam|ima)/.test(all) && !has(V_DEL);
+  const del = has(V_DEL), add = has(V_ADD);
+  const cmd = ask ? 'ask' : del ? (list && add ? 'delbuy' : list && !home ? 'dellist' : 'del') : has(V_GOT) ? 'got' : has(V_BUY) || (add && list) ? 'buy' : add ? (home || ui.tab !== 'shop' ? 'add' : 'buy') : '';
+  // izbaci „iz frižidera“, „na listu za kupovinu“, glagole i poštapalice; ostaje naziv
+  const cut = new RegExp('^(' + V_LIST + '|' + V_HOME + ')$'), keep = [];
+  w.forEach((x, i) => {
+    if (cut.test(f[i])) { while (keep.length && /^(iz|sa|s|na|u|z|v|za|moj\w*|nas\w*)$/.test(vf(keep[keep.length - 1]))) keep.pop(); return; }
+    keep.push([V_DEL, V_BUY, V_GOT, V_ADD].some(re => re.test(f[i])) || f[i] === 'koliko' ? ',' : x);
+  });
+  const items = keep.join(' ').split(/ (?:i|te|pa|in|ter) | ?, ?/).map(p => {
+    let t = p.split(' ').filter(Boolean); while (t.length && V_FILL.has(vf(t[0]))) t.shift(); while (t.length && V_FILL.has(vf(t[t.length - 1]))) t.pop(); return t;
+  }).flatMap(voiceSplit).filter(Boolean).map(parseLine).filter(p => p.name && !/^[\d.]+$/.test(p.name));
+  return {cmd, items};
+}
+const voiceKnown = () => [...S.stock, ...S.shop].map(i => i.name).concat(Object.values(S.codes).map(c => c.n), Object.values(OFF_CAT));
+function voiceSplit(t) { // telefon često ne stavi zareze: „kafa šećer 2 l mlijeka“
+  const isN = x => /^[\d.]+$/.test(x), parts = [];
+  t.forEach(x => { if (!parts.length || (isN(x) && !parts[parts.length - 1].every(isN))) parts.push([x]); else parts[parts.length - 1].push(x); });
+  for (let i = 1; i < parts.length; i++) if (isN(parts[i][0]) && (parts[i].length === 1 || (parts[i].length === 2 && UNITS[parts[i][1]])) && !isN(parts[i - 1][0])) { parts[i - 1] = parts[i].concat(parts[i - 1]); parts.splice(i--, 1); } // „mlijeko 2 l“
+  const known = new Set(voiceKnown().map(n => stems(n).join(' ')).filter(Boolean)), is = w => known.has(stems(w.join(' ')).join(' '));
+  return parts.flatMap(p => {
+    let h = 0; if (isN(p[0])) h = UNITS[p[1]] ? 2 : 1; const w = p.slice(h), seg = []; if (w.length < 2 || is(w)) return [p.join(' ')];
+    for (let i = 0; i < w.length;) { let k = w.length; while (k > i && !is(w.slice(i, k))) k--; if (k === i) return [p.join(' ')]; seg.push(w.slice(i, k).join(' ')); i = k; }
+    seg[0] = p.slice(0, h).concat(seg[0]).join(' '); return seg;
+  });
+}
+const near = (a, b) => { // najviše jedno slovo razlike
+  if (a === b) return true; if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++; let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+};
+function voiceFind(name, pool) { // {sure:[...], maybe:[...]}
+  const q = stems(name); if (!q.length) { const l = pool.filter(i => vf(i.name) === vf(name)); return {sure:l, maybe:[]}; }
+  const hit = eq => pool.filter(i => { const s = stems(i.name); return q.every(x => s.some(y => eq(x, y))); });
+  const a = hit((x, y) => x === y), full = a.filter(i => stems(i.name).length === q.length);
+  return {sure:full.length ? full : a, maybe:a.length ? [] : hit(near)};
+}
+function voiceName(n) { // „mlijeka“ -> „Mlijeko“ ako naziv već znamo
+  const q = stems(n).join(' '), known = voiceKnown();
+  const k = q && known.find(x => stems(x).join(' ') === q && vf(x).slice(0, 3) === vf(n).slice(0, 3)); return k || n[0].toUpperCase() + n.slice(1);
+}
+const voiceSnap = () => { ui.vsnap = JSON.stringify({stock:S.stock, shop:S.shop}); };
+const unit1 = u => u === 'kom' ? '' : u || '';
+function voiceTake(it, p) { // skini dio ili sve
+  const b = p && p.qty != null ? toBase(p, 1) : null;
+  if (b && it.q != null && unit1(b.u) === unit1(it.u) && b.q < it.q - 1e-6) { it.q -= b.q; save(); return {t:`✓ ${it.name}: ostalo ${stockQty(it)}`, undo:true}; }
+  const was = [stockQty(it), it.name].filter(Boolean).join(' '); S.stock = S.stock.filter(x => x !== it && x.id !== it.id); save(); return {t:`✓ Izbrisano iz zaliha: ${was}`, undo:true, buy:it.name};
+}
+function voiceDo(raw) {
+  const {cmd, items} = voiceParse(raw), out = []; ui.vpend = [];
+  if (!cmd || !items.length) return [{t:cmd ? 'Nisam čuo na koju namirnicu misliš.' : `Ne razumijem „${raw}“.`, help:true}];
+  voiceSnap(); const before = ui.vsnap;
+  items.forEach(p => {
+    const b = p.qty != null ? toBase(p, 1) : null;
+    if (cmd === 'del' || cmd === 'delbuy') {
+      const {sure, maybe} = voiceFind(p.name, S.stock), one = sure.length === 1 ? sure[0] : null;
+      const odd = one && b && (one.q == null || unit1(b.u) !== unit1(one.u)); // „200 g“ od nečega bez količine
+      if (one && !odd) { const l = voiceTake(one, p); if (cmd === 'delbuy') { addToShop([{p:{...p, name:one.name}, f:1}], ''); l.t += ', dodano na listu za kupovinu'; l.buy = null; } out.push(l); }
+      else if (sure.length || maybe.length) out.push({t:odd ? `Ne znam koliko ostaje. Izbrisati sve: ${one.name}?` : `Na koje misliš („${p.name}“)?`, pick:(sure.length ? sure : maybe).slice(0, 6), k:ui.vpend.push(p) - 1});
+      else out.push({t:`Nemaš „${p.name}“ u zalihama.`, buy:voiceName(p.name)});
+    } else if (cmd === 'dellist') {
+      const {sure, maybe} = voiceFind(p.name, S.shop), l = sure.length ? sure : maybe.length === 1 ? maybe : [];
+      if (l.length) { S.shop = S.shop.filter(x => !l.includes(x)); save(); out.push({t:`✓ Izbrisano s liste: ${l.map(shopText).join(', ')}`}); } else out.push({t:`Na listi nema „${p.name}“.`});
+    } else if (cmd === 'ask') {
+      const {sure, maybe} = voiceFind(p.name, S.stock), l = sure.length ? sure : maybe;
+      out.push(l.length ? {t:'Imaš: ' + l.map(i => [i.name, stockQty(i)].filter(Boolean).join(', ')).join('; ')} : {t:`Nemaš „${p.name}“ u zalihama.`, buy:voiceName(p.name)});
+    } else {
+      const n = voiceName(p.name);
+      if (cmd === 'buy') { addToShop([{p:{...p, name:n}, f:1}], ''); out.push({t:`🛒 Na listi za kupovinu: ${shopText({name:n, qty:b ? b.q : null, unit:b ? b.u : ''})}`}); }
+      else {
+        const a = aisleOf(n); stockAdd(n, b ? b.q : null, b ? b.u : '', SHELF[a] ? addDays(SHELF[a]) : '', a); let x = '';
+        if (cmd === 'got') { const l = voiceFind(n, S.shop).sure; if (l.length === 1) { S.shop = S.shop.filter(i => i !== l[0]); x = ', skinuto s liste'; } }
+        save(); out.push({t:`✓ U zalihama: ${shopText({name:n, qty:b ? b.q : null, unit:b ? b.u : ''})}${x}`});
+      }
+    }
+  });
+  if (JSON.stringify({stock:S.stock, shop:S.shop}) !== before) out[0].undo = true; else { ui.vsnap = null; out.forEach(l => { l.undo = false; }); }
+  return out;
+}
+function voiceRun(raw) { ui.sq = ''; const l = voiceDo(raw); render(); voiceOut(l); }
+const V_HELP = ['Izbriši mlijeko', 'Potrošio sam 2 jaja', 'Dodaj litar mlijeka u zalihe', 'Treba mi hljeb i sir', 'Imam li brašna?'];
+function voiceOut(l) {
+  const box = $('#vres'); if (!box) { toast(l[0].t); return; }
+  box.innerHTML = l.map(x => `<div class="vr"><p>${esc(x.t)}</p>${x.pick ? `<div class="chips">${x.pick.map(i => `<button class="chip" data-a="vpick" data-k="${x.k}" data-id="${i.id}">${foodEmoji(i)} ${esc([i.name, stockQty(i)].filter(Boolean).join(', '))}</button>`).join('')}</div>` : ''}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('')
+    + (l.some(x => x.undo) ? '<button class="btn s" data-a="vundo">↩︎ Vrati</button>' : '') + (l.some(x => x.help) ? voiceHelp() : '');
+}
+const voiceHelp = () => `<p class="muted vh">Reci na primjer:<br>${V_HELP.map(x => '„' + x + '“').join('<br>')}</p>`;
+let vrec = null, vtm = 0;
+const noVoice = n => { try { if (n === undefined) return +localStorage.getItem('novoice') || 0; localStorage.setItem('novoice', n); } catch {} return 0; }; // koliko puta slušanje nije proradilo
+function voiceStop() { clearTimeout(vtm); const x = vrec; vrec = null; if (x) { try { x.abort(); } catch {} } const m = $('#vmic'); if (m) m.classList.remove('on'); }
+const vmsg = t => { if ($('#vmsg')) $('#vmsg').textContent = t; };
+function voiceKeys(focus) { vmsg('Dodirni polje, pa mikrofon 🎤 na tastaturi telefona i reci naredbu.'); if (focus) $('#vin').focus(); }
+function voiceSheet() { ui.vsnap = null;
+  modal(`<h3>Šta da uradim?</h3><button id="vmic" class="vmic" data-a="vmic" aria-label="Slušaj">${MIC}</button><p id="vmsg" class="muted" role="status" style="text-align:center;margin-bottom:12px"></p>
+    <form id="vform" class="row field"><input id="vin" aria-label="Naredba" placeholder="npr. izbriši mlijeko" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><div id="vres" role="status">${voiceHelp()}</div><button class="btn s" data-a="closem">Gotovo</button>`);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) $('#vmic').hidden = true;
+  if (!SR || noVoice() >= 2) voiceKeys(true); else voiceListen();
+}
+function voiceListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; voiceStop(); if (!SR) { voiceKeys(true); return; }
+  let got = false, done = false; const x = vrec = new SR(); x.lang = 'hr-HR'; x.interimResults = true; x.maxAlternatives = 4; // bosanski telefoni ne nude, hrvatski razumije isto
+  const fail = hard => { if (vrec !== x || done) return; done = true; voiceStop(); if (!got) noVoice(hard ? 2 : noVoice() + 1); voiceKeys(false); };
+  x.onresult = e => {
+    if (vrec !== x || done) return; const res = e.results[e.results.length - 1]; if (!got) { got = true; noVoice(0); } clearTimeout(vtm);
+    $('#vin').value = [...e.results].map(k => k[0].transcript).join(' ').trim();
+    if (!res.isFinal) { vtm = setTimeout(() => { try { x.stop(); } catch {} }, 2500); return; }
+    done = true; const alts = [...res].map(k => k.transcript.trim()).filter(Boolean); // uzmi varijantu koja pogađa nešto iz zaliha
+    const good = alts.find(k => { const p = voiceParse(k); return p.cmd && p.items.length && (!/^(del|ask)/.test(p.cmd) || p.items.every(i => voiceFind(i.name, p.cmd === 'dellist' ? S.shop : S.stock).sure.length)); }) || alts.find(k => voiceParse(k).cmd) || alts[0] || '';
+    $('#vin').value = good; voiceStop(); vmsg('Dodirni mikrofon za novu naredbu.'); if (good) voiceRun(good);
+  };
+  x.onerror = e => { if (vrec !== x) return; if (e.error === 'not-allowed') { voiceStop(); vmsg('Mikrofon nije dozvoljen. Možeš koristiti mikrofon 🎤 na tastaturi.'); } else if (e.error === 'no-speech') { voiceStop(); vmsg('Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } else fail(/service|language/.test(e.error)); };
+  x.onend = () => { if (vrec === x && !done) { voiceStop(); vmsg(got ? 'Provjeri tekst i dodirni OK.' : 'Ništa nisam čuo. Dodirni mikrofon i probaj opet.'); } };
+  try { x.start(); $('#vmic').classList.add('on'); vmsg('Slušam…'); vtm = setTimeout(() => fail(false), 9000); } catch { fail(false); }
+}
 /* ---------- skeniranje barkoda ----------
    Kod se čita na telefonu (barcode-detector, MIT). Naziv dolazi iz besplatne baze Open Food Facts;
    ono što baza nema upišeš jednom i aplikacija to pamti uz barkod. */
@@ -987,7 +1124,7 @@ function foodEmoji(i) {
   return f ? f[0] : own[1];
 }
 function vStock() {
-  return `${hdr('Zalihe')}
+  return `${hdr('Zalihe', MICB)}
   ${S.stock.length ? `<div class="row field"><input id="sq" type="search" aria-label="Pretraži zalihe" placeholder="Pretraži zalihe" autocomplete="off" value="${esc(ui.sq || '')}"><button class="btn addb" data-a="scan" aria-label="Skeniraj barkod">${BAR}</button><button class="btn addb" data-a="sadd" aria-label="Dodaj u zalihe">＋</button></div>` : ''}
   <div id="slist">${stockList()}</div>`;
 }
@@ -1289,6 +1426,11 @@ document.addEventListener('click', async e => {
     case 'sadd': modal(`<h3>Dodaj u zalihe</h3><form id="sform"><div class="field"><label for="sname">Namirnica i količina</label><input id="sname" placeholder="npr. 2 l mlijeka" autocomplete="off"></div>
         <div class="field"><label for="sexp">Rok trajanja</label><select id="sexp">${EXPOPT.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select></div><button class="btn">＋ Dodaj</button></form><button class="btn s" data-a="closem">Gotovo</button>`); $('#sname').focus(); break;
     case 'closem': closeModal(); break;
+    case 'voice': voiceSheet(); break;
+    case 'vmic': noVoice(0); voiceListen(); break;
+    case 'vundo': if (ui.vsnap) { const o = JSON.parse(ui.vsnap); S.stock = o.stock; S.shop = o.shop; ui.vsnap = null; save(); render(); voiceOut([{t:'Vraćeno kako je bilo.'}]); } break;
+    case 'vpick': { const p = (ui.vpend || [])[+t.dataset.k], it = S.stock.find(x => x.id === id); if (p && it) { if (!ui.vsnap) voiceSnap(); const l = voiceTake(it, p); render(); voiceOut([l]); } break; }
+    case 'vlist': { if (!ui.vsnap) voiceSnap(); addToShop([{p:parseLine(t.dataset.n), f:1}], ''); render(); voiceOut([{t:`🛒 Na listi za kupovinu: ${t.dataset.n}`, undo:true}]); break; }
     case 'scan': scanSheet(); break;
     case 'scanskip': scanNext('Uperi kameru u sljedeći barkod.'); break;
     case 'norebuy': ui.gone = null; closeModal(); break;
@@ -1323,6 +1465,7 @@ document.addEventListener('submit', async e => {
     const v = $('#sname').value.trim(); if (!v) return; const d = +$('#sexp').value;
     const pl = parseLine(v), bq = pl.qty != null ? toBase(pl, 1) : null; stockAdd(pl.name, bq ? bq.q : null, bq ? bq.u : '', d ? addDays(d) : '', aisleOf(pl.name)); save(); ui.sq = ''; render(); toast(`U zalihama: ${pl.name}`); $('#sname').value = ''; $('#sname').focus(); }
   if (id === 'codeform') { const c = $('#codein').value.replace(/\D/g, ''); if (!eanOk(c)) { scanMsg('Taj broj nije ispravan. Provjeri cifre ispod crtica (8 ili 13).'); return; } $('#codein').value = ''; onCode(c); }
+  if (id === 'vform') { const v = $('#vin').value.trim(); if (v) { voiceStop(); $('#vin').blur(); voiceRun(v); } }
   if (id === 'scanform') scanAdd(e.target.dataset.key);
   if (id === 'cform') {
     $('#cin').value.split(',').map(x => x.trim()).filter(Boolean).forEach(x => ui.extra.push(x)); render(); $('#cin').focus(); }
