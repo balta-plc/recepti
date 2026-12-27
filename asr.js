@@ -57,15 +57,55 @@ async function load() {
   stage = 'model'; let m = new Uint8Array(SIZE); for (let i = 0; i < PARTS; i++) { const u = await read(partName(i)); if (u.length !== partSize(i)) { if (cache) await cache.delete(DIR + partName(i)); throw new Error('oštećen dio ' + i); } m.set(u, i * PART); }
   sess = await ort.InferenceSession.create(m, {executionProviders:['wasm'], graphOptimizationLevel:'all', enableMemPattern:false, enableCpuMemArena:false}); m = null; stage = 'prepoznavanje';
 }
+/* Slušanje s rječnikom: aplikacija pošalje riječi koje očekuje (naredbe, tvoje namirnice, engleska hrana) i kako zvuče.
+   Traži se put kroz snimku na kojem poznate riječi dobiju bod po slovu, a sve ostalo ostaje kako je model čuo. */
+let lex = [], pieces = null; const OFF = 3;
+function setLex(list) { // [{w, s:[izgovor], b}]
+  if (!pieces) { pieces = new Map(); vocab.forEach((v, id) => { const u = v[0] === '▁', t = (u ? v.slice(1) : v).toLowerCase(); if (!/^[a-zčćžšđ]+$/.test(t)) return; if (!pieces.has(t)) pieces.set(t, []); pieces.get(t).push([id, u]); }); }
+  lex = [];
+  for (const {w, s, b} of list) for (const full of s) {
+    const say = full.replace(/ /g, ''), starts = new Set([0]); full.split(' ').reduce((k, x) => { starts.add(k + x.length); return k + x.length; }, 0);
+    const n = say.length, arcs = []; for (let p = 0; p < n; p++) for (let q = p + 1; q <= Math.min(n, p + 7); q++) for (const [id, u] of pieces.get(say.slice(p, q)) || []) if (!u || starts.has(p)) arcs.push([id, p, q, p === 0 && !u ? -2 : 0]);
+    const mp = [0]; for (let k = 1; k <= n; k++) mp[k] = Math.min(99, ...arcs.filter(x => x[2] === k).map(x => mp[x[1]] + 1)); // cijela riječ u jednom komadu modelu je „jeftina“, pa ne smije dobiti pun bod
+    lex.push({w, n, bonus:b * Math.min(n, 3 * mp[n]) - OFF, arcs, end:Array.from({length:n + 1}, (_, k) => arcs.map((x, i) => x[2] === k ? i : -1).filter(i => i >= 0))});
+  }
+}
+const CAP = -25, NEG = -1e9;
+function decode(d, L, V, blank) {
+  const best = new Int32Array(L), lp = new Float32Array(L * V);
+  for (let t = 0; t < L; t++) { let b = 0; for (let k = 1; k < V; k++) if (d[t * V + k] > d[t * V + b]) b = k; best[t] = b; for (let k = 0; k < V; k++) lp[t * V + k] = Math.max(CAP, d[t * V + k] - d[t * V + b]); }
+  const free = (a, b) => { let prev = -1, s = ''; for (let t = a; t < b; t++) { const k = best[t]; if (k !== prev && k !== blank) s += vocab[k] || ''; prev = k; } return s.replace(/▁/g, ' '); };
+  const raw = free(0, L).trim(); if (!lex.length) return {text:raw, raw};
+  const cont = best.map((k, t) => k !== blank && k !== best[t - 1] && /^[a-zčćžšđ]/i.test(vocab[k]) ? 1 : 0);
+  const G = new Float64Array(L + 1), from = new Array(L + 1).fill(null);
+  const st = lex.map(x => ({A:new Float64Array(x.arcs.length).fill(NEG), As:new Int32Array(x.arcs.length), B:new Float64Array(x.n + 1).fill(NEG), Bs:new Int32Array(x.n + 1)}));
+  for (let t = 0; t < L; t++) {
+    const o = t * V, bl = lp[o + blank]; let g = G[t] - (from[t] && cont[t] ? 4 : 0), f = null;
+    for (let i = 0; i < lex.length; i++) {
+      const x = lex[i], {A, As, B, Bs} = st[i], m = x.arcs.length, NA = new Float64Array(m), NS = new Int32Array(m);
+      for (let j = 0; j < m; j++) {
+        const [id, p, , pen] = x.arcs[j]; let v = A[j], s = As[j];
+        if (p === 0) { if (G[t] + pen > v) { v = G[t] + pen; s = t; } } else { if (B[p] > v) { v = B[p]; s = Bs[p]; } for (const k of x.end[p]) if (A[k] > v && x.arcs[k][0] !== id) { v = A[k]; s = As[k]; } }
+        NA[j] = v + lp[o + id]; NS[j] = s;
+      }
+      for (let p = 1; p <= x.n; p++) { let v = B[p], s = Bs[p]; for (const k of x.end[p]) if (A[k] > v) { v = A[k]; s = As[k]; } B[p] = v + bl; Bs[p] = s; }
+      st[i].A = NA; st[i].As = NS; const {bonus} = x;
+      for (const k of x.end[x.n]) if (NA[k] + bonus > g) { g = NA[k] + bonus; f = {i, s:NS[k], v:NA[k]}; }
+    }
+    G[t + 1] = g; from[t + 1] = f;
+  }
+  const out = []; let t = L, e = L; while (t > 0) { const f = from[t]; if (!f) { t--; continue; } out.unshift(free(t, e)); out.unshift(' ' + lex[f.i].w + ' '); t = e = f.s; } out.unshift(free(0, e));
+  const text = out.map((x, i) => i % 2 ? x : out.length > 1 && x.trim().split(/\s+/).every(y => y.length < 3 && !/^(i|u|s|sa|na|od|za|iz|ne|mi|li|da|je|\d+|,)$/i.test(y)) ? (x.includes(',') ? ' , ' : ' ') : x).join('').replace(/\s+/g, ' ').trim(); // slog-dva između poznatih riječi je šum
+  return {text, raw};
+}
 async function run(pcm) {
   const [f, T] = features(pcm), t0 = performance.now();
   const r = await sess.run({[sess.inputNames[0]]:new ort.Tensor('float32', f, [1, MEL, T]), [sess.inputNames[1]]:new ort.Tensor('int64', BigInt64Array.from([BigInt(T)]), [1])});
-  const o = r[sess.outputNames[0]], [, L, V] = o.dims, d = o.data, blank = vocab.indexOf('<blk>'); let prev = -1, s = '';
-  for (let t = 0; t < L; t++) { let b = 0; for (let k = 1; k < V; k++) if (d[t * V + k] > d[t * V + b]) b = k; if (b !== prev && b !== blank) s += vocab[b] || ''; prev = b; }
-  return {text:s.replace(/▁/g, ' ').trim(), ms:Math.round(performance.now() - t0)};
+  const o = r[sess.outputNames[0]], [, L, V] = o.dims, t1 = performance.now(), x = decode(o.data, L, V, vocab.indexOf('<blk>'));
+  return {...x, ms:Math.round(t1 - t0), dms:Math.round(performance.now() - t1)};
 }
 onmessage = async e => {
-  const {id, type, pcm} = e.data;
-  try { busy = (busy || Promise.resolve()).catch(() => {}).then(load); await busy; if (type === 'load') postMessage({type:'ready', id}); else postMessage({type:'text', id, ...(await run(pcm))}); }
+  const {id, type, pcm, words} = e.data;
+  try { busy = (busy || Promise.resolve()).catch(() => {}).then(load); await busy; if (type === 'load') postMessage({type:'ready', id}); else { if (words) setLex(words); postMessage({type:'text', id, ...(await run(pcm))}); } }
   catch (err) { postMessage({type:'error', id, msg:stage + ': ' + String(err && err.message || err).slice(0, 160)}); }
 };
