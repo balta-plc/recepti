@@ -192,6 +192,8 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
 .vmic svg{width:42px;height:42px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.vmic.on{animation:vp 1.3s ease-out infinite}
 @keyframes vp{0%{box-shadow:0 0 0 0 rgba(196,40,26,.55)}100%{box-shadow:0 0 0 26px rgba(196,40,26,0)}}
 @media(prefers-reduced-motion:reduce){.vmic.on{animation:none;outline:4px solid #ffe36e}}
+.vask{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:9px 10px;margin-bottom:7px}.vask .e{font-size:32px;line-height:1}.vask b{display:block;font-size:16.5px;line-height:1.2}.vask small{font-size:13px;color:var(--muted)}
+.vask button{min-height:46px;padding:0 16px;border-radius:14px;background:#c4281a;color:#fff;font-weight:800}
 .vr p{font-size:17px;font-weight:700;line-height:1.35;margin:4px 0 6px}.vh{font-size:14.5px;line-height:1.7;margin:4px 0 10px}
 .place{margin:0 -16px;padding:16px 14px 18px}
 .place h2{font-size:23px;margin:0 2px}
