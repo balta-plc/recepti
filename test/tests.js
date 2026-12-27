@@ -1,0 +1,75 @@
+/* Automatski testovi. Otvori test/index.html u pregledniku. */
+async function runTests() {
+  const R = [], J = x => JSON.parse(JSON.stringify(x)), wait = ms => new Promise(r => setTimeout(r, ms));
+  const eq = (n, a, b) => { const x = canon(a), y = canon(b); R.push({n, ok:x === y, x:`dobijeno ${x}\n   očekivano ${y}`}); };
+  const T = async (n, fn) => { try { await fn(); } catch (e) { R.push({n, ok:false, x:String(e && e.stack || e)}); } };
+  const click = q => { const b = typeof q === 'string' ? $(q) : q; if (!b) throw new Error('nema ' + q); b.click(); return wait(30); };
+  await seed(12);
+
+  await T('količine', () => {
+    const p = x => { const o = parseLine(x); return [o.qty, o.unit, o.name]; };
+    [['3 češnja bijelog luka', [3, 'češanj', 'bijelog luka']], ['1/2 žličice soli', [.5, 'žličica', 'soli']], ['1½ kg krompira', [1.5, 'kg', 'krompira']], ['2 paketa', [2, '', 'paketa']], ['malo soli', [null, '', 'malo soli']], ['1 1/2 cups flour', [1.5, 'šalica', 'flour']], ['1,5 l mlijeka', [1.5, 'l', 'mlijeka']], ['10 jaja', [10, '', 'jaja']]].forEach(([a, b]) => eq('čita: ' + a, p(a), b));
+    [['2 žlice ulja', 2.5, '5 žlica ulja'], ['1 češanj bijelog luka', 2, '2 češnja bijelog luka'], ['500 g brašna', 3, '1½ kg brašna'], ['1 čaša jogurta', 5, '5 čaša jogurta'], ['3 jaja', 2, '6 jaja'], ['2–3 žlice ulja', 1, '2–3 žlice ulja']].forEach(([a, f, b]) => eq(`porcije: ${a} ×${f}`, lineText(parseLine(a), f), b));
+    eq('kalup 24 → 26 cm', Math.round(factor({mode:'pan', pan:{shape:'round', d:24}}) * 100), (ui.tg = null, 100)); ui.tg = {n:0, pan:{shape:'round', d:26}}; eq('kalup skalira po površini', Math.round(factor({mode:'pan', pan:{shape:'round', d:24}}) * 100), 117); ui.tg = null;
+  });
+  await T('vrijeme', () => [['Peci 35–40 minuta', 40], ['Kuhaj 1 sat i 30 minuta', 90], ['Ostavi pola sata', 30], ['Kuhaj oko sat vremena', 60], ['Peci 1,5 h', 90], ['10-ak minuta', 10], ['Ostavi preko noći', 0], ['2 i po sata', 150], ['Zagrij na 200 °C', 0], ['Bake for 25 mins', 25]].forEach(([a, b]) => eq('tajmer: ' + a, stepMin(a), b)));
+  await T('lista', () => { eq('lista odjednom', splitItems('mlijeko, jaja, 1,5 kg brašna\n• 2 l soka\n- kruh'), ['mlijeko', 'jaja', '1,5 kg brašna', '2 l soka', 'kruh']); });
+  await T('vrste', () => Object.entries({'džem od marelice':'spreads', 'slatko od višnje':'spreads', 'suhe šljive':'nuts', 'umak od rajčice':'canned', 'čoko bananice':'sweets', limuntus:'home', 'peanut butter':'spreads', macadamia:'nuts', linolada:'spreads', mlinci:'pasta', palenta:'pasta', 'salća':'canned', granole:'pasta', datule:'nuts', krompir:'produce', 'pileća prsa':'meat', 'toaletni papir':'home', sladoled:'frozen', kajmak:'dairy', 'mlijeko':'dairy', somun:'bakery', 'šampon':'hygiene', kafa:'coffee'}).forEach(([a, b]) => eq('vrsta: ' + a, aisleOf(a), b)));
+  await T('poklapanje', () => { [['Krumpir', '500 g krompira', true], ['Kokosovo mlijeko', 'mlijeko', false], ['Luk', 'crveni luk', true], ['Jaja', '2 žumanjka', true]].forEach(([a, b, c]) => eq(`${a} pokriva ${b}`, covers(a, parseLine(b).name), c)); });
+  await T('spajanje na listi', () => { const l = []; addToShop([{p:parseLine('500 g gotovih jufki (tankih kora)'), f:1}, {p:parseLine('0,5 kg gotovih jufki'), f:1}], 'A', l); eq('ista namirnica se zbraja', l.map(shopText).length, 1); eq('zbir', l[0].qty, 1000); });
+
+  await T('ekrani', async () => {
+    for (const t of TABS) { await click(`#tabs [data-id=${t}]`); eq('ekran ' + t, !!$('#main h1'), true); }
+    ui.tab = 'recipes'; ui.view = null; render(true); $('#q').value = 'cevapi'; $('#q').dispatchEvent(new Event('input', {bubbles:true})); eq('pretraga bez kvačica', /Ćevapi/.test($('#rgrid').textContent), true); ui.q = ''; render();
+    go('recipe', 'r1'); const n = recipe('r1').ingredients; await click('[data-a=edit]'); $('#f-title').value = 'Izmijenjeno'; await click('[data-a=save]'); eq('uređivanje', [recipe('r1').title, recipe('r1').ingredients === n], ['Izmijenjeno', true]);
+    await click('[data-a=edit]'); $('#f-title').value = 'Neću'; await click('[data-a=cancel]'); eq('pita prije odbacivanja', $('#modal').hidden, false); await click('[data-a=askok]'); eq('odbačeno', recipe('r1').title, 'Izmijenjeno');
+    await click('[data-a=edit]'); $('#f-title').value = 'Nacrt'; saveDraft(); await wait(80); draftOffer(await DB.get('draft')); eq('nudi nespremljeni recept', /Nastaviti/.test($('#modal').textContent), true); await click('[data-a=draftok]'); eq('nacrt vraćen', $('#f-title').value, 'Nacrt'); await click('[data-a=cancel]'); await click('[data-a=askok]');
+    const before = S.recipes.length; go('recipe', 'r2'); $('[data-a=del]').click(); await wait(30); await click('[data-a=askok]'); eq('brisanje recepta', S.recipes.length, before - 1); await click('.tu'); eq('vraćanje obrisanog', [S.recipes.length, !!recipe('r2')], [before, true]);
+  });
+  await T('kupovina', async () => {
+    ui.tab = 'shop'; ui.view = null; render(true); const n = S.shop.length; $('#shopin').value = 'so, 2 kg jabuka'; $('#shopform').requestSubmit(); await wait(30); eq('dodavanje više stvari', S.shop.length, n + 2);
+    const i = S.shop.find(x => /jabuk/.test(x.name)); await click(`[data-a=cyc][data-id="${i.id}"]`); $('#ie-name').value = '3 kg jabuka'; $('#ieform').requestSubmit(); await wait(30); eq('uređivanje stavke', shopText(S.shop.find(x => x.id === i.id)), '3 kg jabuka');
+    await click(`[data-a=tshop][data-id="${i.id}"]`); const s = S.stock.length; await click(`[data-a=one2stock][data-id="${i.id}"]`); eq('kupljeno ide u zalihe', S.stock.length, s + 1);
+    await click('[data-a=cleardone]'); const m = S.shop.length; await click('.tu'); eq('vraćanje obrisanih', S.shop.length > m, true);
+  });
+  await T('plan', async () => {
+    const k = dkey(new Date()); S.plan = {[k]:{l:{id:'r1', f:2}}}; ui.week = 0; ui.tab = 'plan'; ui.view = null; render(true); S.shop = []; await click('[data-a=weekshop]'); const c = document.querySelectorAll('.wsc').length; eq('pregled kupovine', c > 0, true); await click('[data-a=wsok]'); eq('dodano iz plana', S.shop.length > 0 && S.shop.length <= c, true);
+    await click(`[data-a=slot][data-k="${k}"][data-s=l]`); eq('obrok u planu', !!$('[data-a=slopen]'), true); await click('.sheet [data-a=unslot]'); eq('uklonjeno iz plana', S.plan[k].l, undefined); await click('.tu'); eq('vraćeno u plan', S.plan[k].l.id, 'r1');
+  });
+  await T('kuhanje', async () => {
+    ui.tab = 'recipes'; go('recipe', 'r1'); await click('[data-a=cm]'); eq('kuhanje korak po korak', /Korak 1 od/.test($('#main').textContent), true); for (let i = stepList(recipe('r1')).length; i > 1; i--) await click('.cmn .btn:last-child'); S.stock = [{id:'q', name:'Mljeveno meso', q:5000, u:'g', aisle:'meat', exp:''}]; await click('[data-a=cooked]'); if ($('.usec')) { await click('[data-a=useok]'); eq('skida iz zaliha', S.stock[0].q < 5000, true); await click('.tu'); eq('vraća zalihe', S.stock[0].q, 5000); } else eq('ponudi zalihe', false, true);
+    startTimer(5, 'x'); eq('tajmer preživi zatvaranje', JSON.parse(localStorage.getItem('tmr')).length > 0, true); ui.timers = []; timersSave(); drawTimers();
+  });
+  await T('glas', () => {
+    S.stock = [['Mlijeko', 2000, 'ml', 'dairy'], ['Shake cheesecake', 1, '', 'sweets'], ['Krompir', 3000, 'g', 'produce'], ['Keks', 3, 'paket', 'sweets']].map(([name, q, u, aisle], i) => ({id:'g' + i, name, q, u, aisle, exp:''}));
+    const a = t => { const o = voiceDo(t); return o.map(x => (x.ask || []).map(id => (S.stock.find(i => i.id === id) || {}).name)).flat(); };
+    [['izbriši mlijeko', 'Mlijeko'], ['potrošila sam krumpir', 'Krompir'], ['izbriši šejk čizkejk', 'Shake cheesecake'], ['makni kompir', 'Krompir'], ['pobriši mleko', 'Mlijeko'], ['izbriši šejk', 'Shake cheesecake'], ['izbriši čokoladu', undefined], ['izbriši sapun', undefined]].forEach(([t, n]) => eq('glas: ' + t, a(t)[0], n));
+  });
+  await T('kopije', async () => {
+    const n = S.recipes.length; await snapshot('test'); S.recipes = []; const l = await DB.get('snaps'); S = normalize(await DB.get(l[0].k)); eq('kopija vraća recepte', S.recipes.length, n); for (let i = 0; i < 6; i++) await snapshot('t' + i); eq('čuva najviše 5 kopija', (await DB.get('snaps')).length, 5);
+    ui.ready = false; const keep = S; S = normalize({}); save(); await flush(); await wait(180); ui.ready = true; eq('prazno ne prepiše podatke', (await DB.get('state')).recipes.length > 0, true); S = keep;
+    eq('oštećena kopija', normalize({recipes:[null, {id:'x'}, 5], stock:[{id:1}], shop:'ne'}).recipes.length, 1);
+  });
+  await T('sinhronizacija', async () => {
+    const real = window.fetch, keepS = S; let row = null, hook = null, no = 0;
+    window.fetch = async (u, o = {}) => { if (!String(u).startsWith('https://fake')) return real(u, o); if (!o.method) return new Response(JSON.stringify(row ? [row] : [])); const b = JSON.parse(o.body); if (hook) { const h = hook; hook = null; h(); }
+      if (o.method === 'PATCH') { if (Date.parse(new URL(u).searchParams.get('updated_at').slice(3)) !== Date.parse(row.updated_at)) { no++; return new Response('[]'); } row = b; return new Response(JSON.stringify([{updated_at:b.updated_at}])); } row = b; return new Response(null, {status:201}); };
+    const other = f => { row = J(row); f(row.data); row.updated_at = new Date(Date.now() + 20 + Math.random() * 50).toISOString(); }, item = (id, name) => ({id, name, qty:null, unit:'', aisle:'other', done:false, from:[]}), sync = async () => { await flush(); clearTimeout(syT); await syncNow(); clearTimeout(syT); };
+    try {
+      S = normalize({recipes:[{id:'a', title:'A'}, {id:'b', title:'B'}], stock:[{id:'x', name:'Mlijeko', aisle:'dairy'}]}); SY = {url:'https://fake', key:'k', code:'c'.repeat(20), dirty:true}; await DB.del('syncbase'); await sync();
+      other(d => { d.shop.push(item('s1', 'kruh')); d.recipes = d.recipes.filter(r => r.id !== 'b'); }); S.recipes[0].title = 'A2'; S.stock = []; S.shop.push(item('s2', 'jaja')); save(); await sync();
+      eq('dva telefona: spojeno', [S.recipes.map(r => r.title), S.shop.map(i => i.name).sort(), S.stock.length], [['A2'], ['jaja', 'kruh'], 0]); eq('oblak ima isto', row.data.shop.length, 2);
+      S.recipes[0].note = 'moja'; save(); hook = () => other(d => d.shop.push(item('s3', 'sol'))); await sync(); eq('upis u isto vrijeme ne briše tuđe', [no, row.data.recipes[0].note, row.data.shop.length], [1, 'moja', 3]);
+      S.recipes[0].note = '1'; save(); hook = () => { S.recipes[0].note = '2'; save(); }; await sync(); eq('izmjena tokom slanja ostaje označena', SY.dirty, true); await sync(); eq('i ode u sljedećem krugu', row.data.recipes[0].note, '2');
+      await DB.del('syncbase'); other(d => d.shop.push(item('s4', 'papar'))); S.shop.push(item('s5', 'riža')); save(); await sync(); eq('prvo povezivanje pita', !!$('[data-a=symerge]'), true); await click('[data-a=symerge]'); await wait(200); eq('spajanje zadržava oba', row.data.shop.length, 5);
+    } finally { window.fetch = real; SY = {}; await DB.set('sync', SY); await DB.del('syncbase'); S = keepS; save(); await flush(); closeModal(); }
+  });
+  await T('sigurnost', async () => {
+    window.HACK = 0; const x = `"><img src=x onerror="window.HACK=1">'); --a:url('`; S.recipes.unshift({...newDraft(), id:'z', title:x, ingredients:x, steps:x, img:'https://a.b/' + x, src:x, url:'javascript:HACK=1', tags:[x], note:x}); S.shop.push({id:'z', name:x, qty:null, unit:'', aisle:'other', done:false, from:[x]}); S.stock.push({id:'z', name:x, q:null, u:'', aisle:'other', exp:''});
+    for (const t of TABS) { ui.tab = t; ui.view = null; render(); } go('recipe', 'z'); ui.view = 'cookmode'; ui.step = 0; render(); pickSheet(dkey(new Date()), 'l'); closeModal(); await wait(150); eq('tuđi tekst se ne izvršava', [window.HACK, !!document.querySelector('#main img[src=x], a[href^=javascript]')], [0, false]);
+    ['recipes', 'shop', 'stock'].forEach(k => { S[k] = S[k].filter(i => i.id !== 'z'); });
+  });
+  await T('verzija', async () => { eq('isti broj u app.js i sw.js', +(await (await fetch('sw.js', {cache:'no-store'})).text()).match(/recepti-v(\d+)/)[1], APP_V); const m = await (await fetch('manifest.json')).json(); eq('ikonice postoje', (await Promise.all(m.icons.map(i => fetch(i.src)))).every(r => r.ok), true); });
+  eq('bez grešaka u pozadini', logGet().filter(x => Date.now() - Date.parse(x.slice(0, 16) + 'Z') < 12e4), []);
+  await seed(12); return R;
+}

@@ -1,0 +1,17 @@
+<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Testovi – Recepti</title>
+<style>body{font:15px system-ui;margin:16px}iframe{width:375px;height:760px;border:1px solid #999}.bad{color:#b00;font-weight:700}pre{white-space:pre-wrap}</style>
+<h1 id="h">Testovi u toku…</h1><p>Testovi rade u posebnoj bazi („recepti-test“) i ne diraju tvoje podatke. <a href="?audit=1">S pregledom pristupačnosti</a></p><pre id="o"></pre><iframe id="f" src="../index.html?test=1"></iframe>
+<script>
+(async () => {
+  const f = document.getElementById('f'), LSK = ['err', 'tmr', 'bkr', 'blk3'], keep = LSK.map(k => localStorage.getItem(k));
+  if (!f.contentWindow.document.querySelector('#main') || f.contentWindow.document.readyState !== 'complete') await new Promise(r => f.onload = r);
+  const w = f.contentWindow; await new Promise(r => setTimeout(r, 700));
+  for (const n of ['seed.js', 'tests.js', 'audit.js']) { const s = w.document.createElement('script'); s.textContent = await (await fetch(n, {cache:'no-store'})).text(); w.document.head.append(s); }
+  let r; try { r = await w.runTests(); } catch (e) { r = [{n:'pokretanje', ok:false, x:String(e && e.stack || e)}]; }
+  if (/audit=1/.test(location.search)) { const a = await w.audit(); r.push({n:'pristupačnost', ok:!a.length, x:a.join('\n')}); }
+  LSK.forEach((k, i) => keep[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, keep[i]));
+  const bad = r.filter(x => !x.ok); window.RES = r;
+  document.getElementById('h').textContent = bad.length ? `Palo: ${bad.length} od ${r.length}` : `Sve prolazi: ${r.length}`; document.getElementById('h').className = bad.length ? 'bad' : '';
+  document.getElementById('o').textContent = bad.map(x => '✗ ' + x.n + '\n   ' + x.x).join('\n') + '\n' + r.filter(x => x.ok).map(x => '✓ ' + x.n).join('\n');
+})();
+</script></html>

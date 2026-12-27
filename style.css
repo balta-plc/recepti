@@ -1,3 +1,9 @@
+@font-face{font-family:"Nunito";font-weight:200 1000;font-display:swap;src:url(slova/nunito.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Nunito";font-weight:200 1000;font-display:swap;src:url(slova/nunito-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113}
+@font-face{font-family:"Baloo 2";font-weight:800;font-display:swap;src:url(slova/baloo.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Baloo 2";font-weight:800;font-display:swap;src:url(slova/baloo-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113}
+@font-face{font-family:"Caveat";font-weight:700;font-display:swap;src:url(slova/caveat.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Caveat";font-weight:700;font-display:swap;src:url(slova/caveat-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113}
 :root{--bg:#b9e0d7;--door:linear-gradient(100deg,#acdacf,#c8eae1 45%,#a6d5c9);--fg:#123c35;--muted:#335a52;--warn:#6b4300;--warnbg:#fff1b8;--card:#fff;--line:#c4ded7;--accent:#123c35;--accentfg:#fff;--danger:#b8260f;--raised:#dcefe9;--sheet:#fff;--tabbg:#123c35;--soft:#24493f;--tabfg:#b4ddd3;--tabon:#ffe36e;--chip:#e6f5f0;--in:#edf6f3;--paper:#fff;--ink:#20302c;--shelf:#a3cbd9;--wood:#c08a4f;--m0:#c4281a;--m1:#1a56b8;--m2:#0f7043;--m3:#a14300;--shadow:0 2px 5px rgba(10,60,50,.16);--serif:"Baloo 2","Arial Rounded MT Bold",ui-rounded,system-ui,sans-serif;--hand:Caveat,Noteworthy,"Bradley Hand","Segoe Print",cursive}
 :root:is([data-v=stock],[data-v=cook]){--bg:#e4f1f6;--door:linear-gradient(#fbfdf3,#e4f1f6 190px,#d2e6ee);--fg:#123a48;--muted:#40606d;--soft:#254b59;--chip:#fff}
 :root[data-theme=dark]{--bg:#1e302c;--door:linear-gradient(100deg,#1a2a27,#274039 45%,#192825);--fg:#e8f3ef;--muted:#a3c0b8;--warn:#ffd57a;--warnbg:#3d3214;--card:#2d443e;--line:#3b554e;--accent:#ffe36e;--accentfg:#1d2b28;--danger:#ff8a75;--raised:#3a544d;--sheet:#1f312d;--tabbg:#101b19;--soft:#cfe2dc;--tabfg:#9dbbb3;--tabon:#ffe36e;--ok:#8fe6b2;--chip:#35504a;--in:#2b413b;--paper:#efebe0;--ink:#20302c;--shelf:#4d7382;--wood:#7d5730;--m0:#ff7a68;--m1:#7db8ff;--m2:#7fdfa6;--m3:#ffc061;--shadow:0 2px 5px rgba(0,0,0,.3)}
@@ -138,7 +144,7 @@ input[type=search],#q{background:var(--card);box-shadow:var(--shadow);border-rad
 .qrb{width:230px;height:230px;margin:4px auto 14px;background:#fff;border-radius:20px;padding:10px;display:grid;place-items:center}.qrb svg{width:100%;height:100%}
 body.swb{background:var(--line)}body.swb #main{background:var(--bg);min-height:100vh}
 #main{will-change:auto}
-@keyframes shUp{from{transform:translateY(40px);opacity:.5}}
+@keyframes shUp{from{transform:translateY(60%)}}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}.dp,.dbk{transition:none}}
 /* ---------- stil Frižider ---------- */
 html{background:var(--bg)}body{background:none}
@@ -159,8 +165,8 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
 #modal:not([hidden])~#toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 /* vrata: ručka, ceduljice i fotografije s magnetima */
 [data-v=recipes] main{padding-right:38px}
-.handle{position:fixed;z-index:8;top:36vh;right:max(0px,calc(50% - 320px));width:34px;height:172px}
-.handle:before{content:"";position:absolute;left:10px;top:0;bottom:0;width:14px;border-radius:9px;background:linear-gradient(90deg,#f8fafa,#93a3a1);box-shadow:-3px 5px 8px rgba(10,50,40,.38)}
+.handle{position:fixed;z-index:8;top:36vh;right:max(0px,calc(50% - 320px));width:44px;height:172px}
+.handle:before{content:"";position:absolute;left:20px;top:0;bottom:0;width:14px;border-radius:9px;background:linear-gradient(90deg,#f8fafa,#93a3a1);box-shadow:-3px 5px 8px rgba(10,50,40,.38)}
 .notes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 2px 20px;align-items:start}
 .note,.card,.paper,.day{position:relative}
 .note{min-height:92px;padding:19px 12px 11px;text-align:left;background:#ffe36e;color:#3a2f00;font:700 21px/1.12 var(--hand);transform:rotate(-2.5deg);box-shadow:0 4px 9px rgba(10,50,40,.28);overflow-wrap:anywhere}
@@ -220,6 +226,23 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
 [data-theme=dark] .door i{background:#274039}
 .door i:after{content:"";position:absolute;right:12px;top:36vh;width:14px;height:172px;border-radius:9px;background:linear-gradient(90deg,#f8fafa,#93a3a1)}
 @keyframes door{to{transform:rotateY(-96deg)}}
+/* plan, kuhanje korak po korak */
+.th,.pth{display:grid;place-items:center;font-size:18px}.pth{font-size:24px}
+.sbtn{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;text-align:left;font-size:14.5px}
+.pth{width:48px;height:48px;border-radius:8px;background:var(--raised) center/cover;flex:none}
+.item.ck{cursor:pointer}.item.ck input{-webkit-appearance:auto;appearance:auto;width:24px;height:24px;flex:none;accent-color:#1f7a4d;padding:0}
+.stick{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));background:var(--sheet);padding:6px 0 calc(12px + env(safe-area-inset-bottom));margin-bottom:-12px}
+.cm{display:flex;flex-direction:column;min-height:calc(100dvh - 32px - env(safe-area-inset-top))}
+.cmp{display:flex;gap:4px;margin:2px 0 22px}.cmp i{flex:1;height:6px;border-radius:3px;background:var(--fg);opacity:.18}.cmp i.on{opacity:1}
+.cmt{flex:1}.cmt p{font-size:26px;line-height:1.38;font-weight:700;text-wrap:pretty}.cmt p.long{font-size:21px}.cmt .btn{margin:22px 0 0}
+.cmi{list-style:none;font-size:17px;line-height:1.35}.cmi li{padding:9px 2px;border-bottom:1px solid var(--line)}
+.cm .cmi li{border-color:rgba(18,60,53,.18)}[data-theme=dark] .cm .cmi li{border-color:rgba(255,255,255,.18)}
+.cmn{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:14px 0 calc(14px + env(safe-area-inset-bottom))}.cmn .btn{margin:0;min-height:60px;font-size:18px}
+[data-v=cookmode] main{padding-bottom:0}
+#tabs button{font-size:11.5px}.pill{font-size:12px}.card .m{font-size:13px}.di i.w{background:#c4281a;color:#fff}
+.ghost .btn{flex:1;min-height:48px}
+.item>.row.sp{min-height:44px}.paper .item{padding:4px 2px}.seg button{min-height:44px}.item .btn.s{min-height:46px}#badge{font-size:11.5px;min-width:18px;height:18px}.slot .lb{font-size:11.5px}.tabsx .chip small{font-size:11.5px}.pill.ok{color:var(--ok,#12602f)}
+.pane{margin-bottom:calc(-90px - env(safe-area-inset-bottom));padding-bottom:calc(100px + env(safe-area-inset-bottom));min-height:70vh}
 @media print{
   html:before,.handle,.notes,#tabs,#timers,#toast,#modal,#drawer,.fab,.top,.hdr .burg,.rhead .ov,.btn,.link,.tm,.stars,textarea,.noprint{display:none!important}
   html,body{background:#fff!important;color:#000!important}
@@ -228,3 +251,12 @@ h1{font-size:33px}h1,h2,.sheet h3,.dme b{font-weight:800;letter-spacing:-.01em}
   .cb{display:none}
   .hero{aspect-ratio:auto;height:220px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* ---------- prozori, pitanja, detalji ---------- */
+[hidden]{display:none!important}
+html.lock{overflow:hidden}
+.sheet{overscroll-behavior:contain;outline:none}.sheet.still{animation:none}
+.hint{font-size:14.5px;line-height:1.5;margin-bottom:12px}.sub{display:block;font-size:13px;margin-top:2px}
+.btn.danger{background:#c4281a;color:#fff}
+.btn,.chip,.card,.item,.food,.note,.burg,.fab,.link,.step-b,.glass{touch-action:manipulation}
+.btn:active,.burg:active,.fab:active,.step-b:active,.glass:active{filter:brightness(.92)}
+button,.chip,.food,.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}

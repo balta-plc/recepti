@@ -8,26 +8,30 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Recepti">
 <meta name="theme-color" content="#b9e0d7">
+<meta name="description" content="Recepti, lista za kupovinu, zalihe i plan ishrane na telefonu. Besplatno i bez reklama.">
+<meta name="format-detection" content="telephone=no,date=no,address=no">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Caveat:wght@700&family=Nunito:wght@500;700;800&display=swap">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="slova/nunito.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="slova/baloo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <title>Recepti</title>
 </head>
 <body>
 <div id="timers" style="display:none"></div>
 <main id="main"></main>
-<nav id="tabs">
-  <button data-a="tab" data-id="recipes"><svg viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>Recepti</button>
-  <button data-a="tab" data-id="shop"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 8H6"/></svg>Kupovina<i id="badge"></i></button>
-  <button data-a="tab" data-id="stock"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>Zalihe</button>
-  <button data-a="tab" data-id="plan"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Plan</button>
-  <button data-a="tab" data-id="discover"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>Otkrij</button>
+<noscript><p style="padding:24px">Za ovu aplikaciju u pregledniku mora biti uključen JavaScript.</p></noscript>
+<nav id="tabs" aria-label="Glavni meni">
+  <button data-a="tab" data-id="recipes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>Recepti</button>
+  <button data-a="tab" data-id="shop"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 8H6"/></svg>Kupovina<i id="badge"></i></button>
+  <button data-a="tab" data-id="stock"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>Zalihe</button>
+  <button data-a="tab" data-id="plan"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Plan</button>
+  <button data-a="tab" data-id="discover"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>Otkrij</button>
 </nav>
 <div id="drawer" hidden></div>
 <div id="modal" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="balkan.js"></script>
-<script src="app.js"></script>
+<script src="balkan.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
-const V = 'recepti-v28';
-const IMG = 'img-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'manifest.json', 'icon-180.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
+// Svaka objava podiže broj verzije: nova verzija se skine cijela, pa tek onda zamijeni staru (dijelovi se ne miješaju).
+const V = 'recepti-v29';
+const IMG = 'img-v1', IMG_MAX = 350;
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'asr.js', 'balkan.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
+  'slova/nunito.woff2', 'slova/nunito-ext.woff2', 'slova/baloo.woff2', 'slova/baloo-ext.woff2', 'slova/caveat.woff2', 'slova/caveat-ext.woff2'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const ks = await caches.keys();
@@ -10,28 +12,28 @@ self.addEventListener('activate', e => {
     (await self.clients.matchAll()).forEach(c => c.postMessage('updated'));
   })());
 });
-function fetchT(req, ms) {
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
-  return fetch(req, {cache:'no-cache', signal:ac.signal}).finally(() => clearTimeout(tm));
+// aplikacija se otvara odmah iz memorije telefona i radi bez interneta
+async function shell(e) {
+  const c = await caches.open(V), req = e.request, hit = await c.match(req, {ignoreSearch:true});
+  if (hit) return hit;
+  try { const r = await fetch(req); if (r.ok && r.status === 200) e.waitUntil(c.put(req, r.clone())); return r; }
+  catch { return (req.mode === 'navigate' && await c.match('index.html')) || Response.error(); }
 }
-// aplikacija se otvara odmah iz memorije telefona (radi i na slaboj mobilnoj mreži), a nova verzija se povlači u pozadini
-async function swr(e) {
-  const cache = await caches.open(V), req = e.request, hit = await cache.match(req, {ignoreSearch:true});
-  const net = fetchT(req, 15000).then(r => { if (r && r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
-  e.waitUntil(net);
-  return hit || (await net) || Response.error();
+let puts = 0;
+async function keep(c, req, r) { // slike iz „Otkrij“ se čuvaju, ali ne bez granice
+  try { await c.put(req, r); if (++puts % 25 === 1) { const ks = await c.keys(); await Promise.all(ks.slice(0, Math.max(0, ks.length - IMG_MAX)).map(k => c.delete(k))); } } catch {}
 }
-async function imgFirst(req) {
-  const c = await caches.open(IMG), h = await c.match(req);
+async function imgFirst(e) {
+  const req = e.request, c = await caches.open(IMG), h = await c.match(req);
   if (h) return h;
-  try { const r = await fetch(req); if (r && (r.ok || r.type === 'opaque')) { c.put(req, r.clone()); return r; } throw 0; }
+  try { const r = await fetch(req); if (r && (r.ok || r.type === 'opaque')) { e.waitUntil(keep(c, req, r.clone())); return r; } throw 0; }
   catch {
     // ako mreža blokira sliku, probaj preko besplatnog proxyja za slike
     try {
       const u = new URL(req.url);
       if (/themealdb\.com$/.test(u.hostname)) {
         const r2 = await fetch('https://images.weserv.nl/?w=400&url=' + encodeURIComponent(u.hostname + u.pathname.replace(/\/(preview|medium)$/, '')));
-        if (r2 && r2.ok) { c.put(req, r2.clone()); return r2; }
+        if (r2 && r2.ok) { e.waitUntil(keep(c, req, r2.clone())); return r2; }
       }
     } catch {}
     return Response.error();
@@ -40,9 +42,9 @@ async function imgFirst(req) {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
-  if (/\/govor\//.test(u.pathname)) return; // model za govor čuva asr.js
-  if (u.origin === location.origin) e.respondWith(swr(e));
-  else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e.request));
-  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector|zxing-wasm)@/.test(u.pathname)) e.respondWith(imgFirst(e.request)); // čitač barkoda
-  else if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(imgFirst(e.request)); // slova rade i bez interneta
+  if (/\/(govor|test)\//.test(u.pathname)) return; // model za govor čuva asr.js
+  if (u.origin === location.origin) e.respondWith(shell(e));
+  else if (/\.(jpe?g|png|webp)(\/(preview|medium))?$/i.test(u.pathname)) e.respondWith(imgFirst(e));
+  else if (u.hostname === 'cdn.jsdelivr.net' && /(barcode-detector|zxing-wasm)@/.test(u.pathname)) e.respondWith(imgFirst(e)); // čitač barkoda
+  else if (u.hostname === 'cdnjs.cloudflare.com') e.respondWith(imgFirst(e)); // QR kod
 });
