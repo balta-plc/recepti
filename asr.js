@@ -99,7 +99,7 @@ function decode(d, L, V, blank) {
 let items = []; // tvoji artikli: koji najviše liči na snimljeno, i kad ništa nije sigurno prepoznato
 function rank(lp, L, V, blank, t0) {
   const best = new Map(); for (const {k, say, off} of items) { const x = net(say), st = fresh(x); let m = NEG; for (let t = t0; t < L; t++) { const v = step(x, st, lp, t * V, 0, t, lp[t * V + blank])[0]; if (v > m) m = v; } const c = m / x.n - off; if (!best.has(k) || best.get(k) < c) best.set(k, c); }
-  return [...best].filter(x => x[1] > -50).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => [k, Math.round(c * 100) / 100]);
+  return [...best].filter(x => x[1] > -50).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, c]) => [k, Math.round(c * 100) / 100]);
 }
 async function run(pcm) {
   const [f, T] = features(pcm), t0 = performance.now();

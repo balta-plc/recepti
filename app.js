@@ -1088,24 +1088,24 @@ function voiceTake(it, p) {
   const b = voicePart(it, p); if (b) { it.q = Math.round((it.q - b.q) * 1000) / 1000; save(); return {t:`✓ ${it.name}: ostalo ${stockQty(it)}`, undo:true}; }
   const was = [stockQty(it), it.name].filter(Boolean).join(' '); S.stock = S.stock.filter(x => x.id !== it.id); save(); return {t:`✓ Izbrisano iz zaliha: ${was}`, undo:true, buy:it.name};
 }
-function voiceDo(raw) {
-  const cmds = voiceParse(raw), out = []; if (!cmds.length || !cmds.some(c => c.items.length)) return [{t:cmds.length ? 'Nisam čuo na koju namirnicu misliš.' : `Ne razumijem „${raw}“.`, help:true}];
+function voiceDo(raw, cmds = voiceParse(raw)) {
+  const out = []; if (!cmds.length || !cmds.some(c => c.items.length)) return [{t:cmds.length ? 'Nisam čuo na koju namirnicu misliš.' : `Ne razumijem „${raw}“.`, help:true}];
   voiceSnap(); const before = ui.vsnap;
   cmds.forEach(({cmd, items}) => items.forEach(p => {
     const b = p.qty != null ? toBase(p, 1) : null, n = voiceName(p.name);
-    const buy = nm => { addToShop([{p:{...p, name:nm}, f:1}], ''); out.push({t:`🛒 Na listi za kupovinu: ${shopText({name:nm, qty:b ? b.q : null, unit:b ? b.u : ''})}`}); };
+    const buy = nm => { addToShop([{p:{...p, name:nm}, f:1}], ''); out.push({t:`🛒 Na listi za kupovinu: ${shopText({name:nm, qty:b ? b.q : null, unit:b ? b.u : ''})}`, nm, cmd, p}); };
     if (cmd === 'del' || cmd === 'delbuy' || cmd === 'dellist') { // ništa se ne briše dok ne potvrdiš
       const list = cmd === 'dellist', {sure, maybe} = voiceFind(p.name, list ? S.shop.filter(i => !i.done).concat(S.shop.filter(i => i.done)) : S.stock), l = sure.length ? sure : maybe;
       if (l.length) out.push({ask:l.slice(0, 6).map(i => i.id), p, list, buyToo:cmd === 'delbuy', said:p.name}); else if (cmd === 'delbuy') buy(n);
       else out.push({t:list ? `Na listi nema „${p.name}“.` : `Nemaš „${p.name}“ u zalihama.`, buy:list ? '' : n});
     } else if (cmd === 'ask') {
       const {sure, maybe} = voiceFind(p.name, S.stock), l = sure.length ? sure : maybe;
-      out.push(l.length ? {t:'Imaš: ' + l.map(i => [i.name, stockQty(i)].filter(Boolean).join(', ')).join('; ')} : {t:`Nemaš „${p.name}“ u zalihama.`, buy:n});
+      out.push(l.length ? {t:'Imaš: ' + l.map(i => [i.name, stockQty(i)].filter(Boolean).join(', ')).join('; ')} : {t:`Nemaš „${p.name}“ u zalihama.`, buy:n, nm:n, cmd, p});
     } else if (cmd === 'buy') buy(n);
     else {
       const a = aisleOf(n); stockAdd(n, b ? b.q : null, b ? b.u : '', SHELF[a] ? addDays(SHELF[a]) : '', a); let x = '';
       if (cmd === 'got') { const l = voiceFind(n, S.shop).sure; if (l.length === 1) { S.shop = S.shop.filter(i => i !== l[0]); x = ', skinuto s liste'; } }
-      save(); out.push({t:`✓ U zalihama: ${shopText({name:n, qty:b ? b.q : null, unit:b ? b.u : ''})}${x}`});
+      save(); out.push({t:`✓ U zalihama: ${shopText({name:n, qty:b ? b.q : null, unit:b ? b.u : ''})}${x}`, nm:n, cmd, p});
     }
   }));
   if (JSON.stringify({stock:S.stock, shop:S.shop}) !== before) out[0].undo = true; else ui.vsnap = null;
@@ -1168,9 +1168,9 @@ function voiceOut(l) {
     <form class="row field vleft" data-k="${k}"><input aria-label="Koliko je ostalo" placeholder="npr. 300 g ili 3" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><button class="btn s" data-a="vyes" data-k="${k}" data-id="${it.id}">Ništa, izbriši iz zaliha</button><button class="link" data-a="vno" data-k="${k}">Ne znam, ostavi</button>`;
   const ask = (x, k) => voiceOdd1(x) ? oddH(x, k, voiceOdd1(x)) : `<p>${x.guess ? 'Nisam siguran. Je li ovo?' : x.ask.length > 1 ? `Na koje misliš („${esc(x.said)}“)?` : x.list ? 'Izbrisati s liste?' : 'Izbrisati iz zaliha?'}</p>` + x.ask.map(id => {
     const i = (x.list ? S.shop : S.stock).find(y => y.id === id); if (!i) return ''; const b = x.list ? null : voicePart(i, x.p), left = b ? stockQty({...i, q:i.q - b.q}) : '';
-    return `<div class="vask"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><span class="sp"><b>${esc(i.name)}</b><small>${esc(b ? `skini ${stockQty({...i, q:b.q})}, ostaje ${left}` : x.list ? shopText(i) : stockQty(i) || 'bez količine')}</small></span><button data-a="${!x.list && voiceOdd(i, x.p) ? 'vleft' : 'vyes'}" data-k="${k}" data-id="${id}">${b || (!x.list && voiceOdd(i, x.p)) ? 'Skini' : 'Izbriši'}</button></div>`;
+    return `<div class="vask"><span class="e" aria-hidden="true">${foodEmoji(i)}</span><span class="sp"><b>${esc(i.name)}</b><small>${esc(b ? `skini ${stockQty({...i, q:b.q})}, ostaje ${left}` : x.list ? shopText(i) : stockQty(i) || 'bez količine')}</small></span>${x.any ? `<button class="vb2" data-a="valt" data-k="${k}" data-n="${esc(i.name)}" aria-label="${esc(i.name)}: dodaj na listu za kupovinu">🛒</button>` : ''}<button data-a="${!x.list && voiceOdd(i, x.p) ? 'vleft' : 'vyes'}" data-k="${k}" data-id="${id}">${b || (!x.list && voiceOdd(i, x.p)) ? 'Skini' : 'Izbriši'}</button></div>`;
   }).join('') + (x.heard && !x.list ? `<select class="vpick" data-k="${k}" aria-label="Izaberi drugi artikal"><option value="">Nije to? Izaberi pravi…</option>${S.stock.filter(i => !x.ask.includes(i.id)).sort((a, b) => a.name.localeCompare(b.name, 'bs')).map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join('')}</select><p class="muted vh2">Kad potvrdiš, zapamtit ću kako to izgovaraš.</p>` : '') + `<button class="link" data-a="vno" data-k="${k}">Ne, ostavi</button>`;
-  box.innerHTML = l.map((x, k) => `<div class="vr">${x.ask ? ask(x, k) : `<p>${esc(x.t).replace(/\n/g, '<br>')}</p>`}${(x.recs || []).map(y => `<button class="vask vrec" data-a="ropen" data-id="${y.r.id}"><span class="sp"><b>${esc(y.r.title)}</b>${y.s ? `<small>${esc(y.s)}</small>` : ''}</span><span aria-hidden="true">›</span></button>`).join('')}${x.cook ? `<button class="btn s" data-a="vcook">${esc(x.cook)}</button>` : ''}${x.disc ? `<button class="btn s" data-a="vdisc" data-n="${esc(x.disc)}">🔍 Traži „${esc(x.disc)}“ u Otkrij</button>` : ''}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('') + (one > 1 ? `<button class="btn" data-a="vall">Potvrdi sve (${one})</button>` : '')
+  box.innerHTML = l.map((x, k) => `<div class="vr">${x.ask ? ask(x, k) : `<p>${esc(x.t).replace(/\n/g, '<br>')}</p>`}${x.alt ? `<p class="muted vh2">Možda misliš:</p>${x.alt.map(n => `<button class="vask vrec" data-a="valt" data-k="${k}" data-n="${esc(n)}"><span class="e" aria-hidden="true">${foodEmoji({name:n})}</span><span class="sp"><b>${esc(n)}</b></span><span aria-hidden="true">›</span></button>`).join('')}` : ''}${(x.recs || []).map(y => `<button class="vask vrec" data-a="ropen" data-id="${y.r.id}"><span class="sp"><b>${esc(y.r.title)}</b>${y.s ? `<small>${esc(y.s)}</small>` : ''}</span><span aria-hidden="true">›</span></button>`).join('')}${x.cook ? `<button class="btn s" data-a="vcook">${esc(x.cook)}</button>` : ''}${x.disc ? `<button class="btn s" data-a="vdisc" data-n="${esc(x.disc)}">🔍 Traži „${esc(x.disc)}“ u Otkrij</button>` : ''}${x.buy ? `<button class="btn s" data-a="vlist" data-n="${esc(x.buy)}">🛒 Dodaj na listu: ${esc(x.buy)}</button>` : ''}</div>`).join('') + (one > 1 ? `<button class="btn" data-a="vall">Potvrdi sve (${one})</button>` : '')
     + (l.some(x => x.undo) ? '<button class="btn s" data-a="vundo">↩︎ Vrati</button>' : '') + (l.some(x => x.help) ? voiceHelp() : '');
 }
 const voiceHelp = () => `<p class="muted vh">Reci na primjer:<br>${V_HELP.map(x => '„' + x + '“').join('<br>')}</p><p class="muted" style="font-size:12px;margin-bottom:8px">Prepoznavanje govora: NVIDIA FastConformer hr (CC BY 4.0), prilagođeno za preglednik.</p>`;
@@ -1218,31 +1218,48 @@ const saysOf = memo(w => { // kako zvuči riječ iz naziva, i kad je napisana s 
   const st = hr && !e && w.length > 4 && /[aeiou]$/.test(w) ? 'aeiou'.split('').map(x => w.slice(0, -1) + x) : [];
   return [...new Set([...(e || []), w, ...st, ...(!e && (!hr || /(sh|ch|ck|ee|oo|ph|th|ea|ou|ow|ake|ce$|([bcdfgklmnprstvz])\2)/.test(w)) ? enSay(w) : [])])].filter(x => x.length > 2);
 });
-const mineSay = () => { const have = new Set([...S.stock, ...S.shop].map(i => i.name.toLowerCase())); return Object.entries(S.prefs.say || {}).filter(([n]) => have.has(n)); }; // kako ti izgovaraš svoje artikle
+const mineSay = () => Object.entries(S.prefs.say || {}); // kako ti izgovaraš artikle
+const voiceMine = () => { // sve što si ikad imao ostaje zapamćeno i kad se potroši
+  const old = Array.isArray(S.prefs.known) ? S.prefs.known : [], m = new Map(old.map(n => [n.toLowerCase(), n])); let more = false;
+  [...S.stock, ...S.shop].forEach(({name}) => { const k = name.toLowerCase(); if (!m.has(k)) { m.set(k, name); more = true; } }); if (more) { S.prefs.known = [...m.values()].slice(-250); save(); } return S.prefs.known || old;
+};
 function voiceLearn(name, heard) { // nakon tvoje potvrde: ono što je model čuo postaje još jedan izgovor tog artikla
-  const h = String(heard || '').toLowerCase().replace(/[^a-zčćžšđ ]/g, ' ').replace(/\s+/g, ' ').trim(), n = name.toLowerCase(), c = h.replace(/ /g, '').length; if (c < 4 || c > n.length * 2 + 4 || c < n.length * .4) return;
-  const all = S.prefs.say = S.prefs.say || {}, l = (all[n] || []).filter(x => x !== h); all[n] = [...l, h].slice(-6); const k = Object.keys(all); if (k.length > 120) delete all[k[0]]; save();
+  const h = String(heard || '').toLowerCase().replace(/[^a-zčćžšđ ]/g, ' ').replace(/\s+/g, ' ').trim(), n = name.toLowerCase(), c = h.replace(/ /g, '').length; if (c < 4 || c > n.length * 2 + 4 || c < n.length * .4) return false;
+  const all = S.prefs.say = S.prefs.say || {}, l = (all[n] || []).filter(x => x !== h); all[n] = [...l, h].slice(-6); const k = Object.keys(all); if (k.length > 120) delete all[k[0]]; save(); return true;
 }
 function voiceItems() { // artikli za poređenje po zvuku
   const own = S.prefs.say || {}, out = [], seen = new Set();
-  [...S.stock, ...S.shop].slice(-300).forEach(({name}) => { const k = name.toLowerCase(); if (seen.has(k)) return; seen.add(k); const l = k.split(/[^a-zčćžšđ]+/).filter(w => w.length > 2); if (!l.length) return;
+  [...voiceMine().map(name => ({name})), ...S.stock, ...S.shop].forEach(({name}) => { const k = name.toLowerCase(); if (seen.has(k)) return; seen.add(k); const l = k.split(/[^a-zčćžšđ]+/).filter(w => w.length > 2); if (!l.length) return;
     (own[k] || []).forEach(say => out.push({k, say, off:0})); l.slice(0, 3).reduce((a, w) => a.flatMap(x => saysOf(w).slice(0, 4).map(y => (x + ' ' + y).trim())), ['']).slice(0, 12).forEach(say => out.push({k, say, off:0}));
     if (l.length > 1) l.filter(w => w.length > 3).forEach(w => saysOf(w).slice(0, 3).forEach(say => out.push({k, say, off:.7}))); });
   return out;
 }
+const voiceTail = (raw, tail) => { const r = String(raw || '').trim(), t = tail || r.split(/\s+/).slice(1).join(' '); return t.replace(/[^a-zčćžšđ]/gi, '').length > 3 ? t : r; }; // bez prve riječi (naredbe)
 function voiceGuess(raw, tail, rank) { // brisanje: ako ništa nije nađeno, ponudi najsličnije; ako je nađeno drugo, dodaj ono što zvuči bliže
   const l = ui.vout || [], ids = list => (rank || []).map(([k, c]) => [(list ? S.shop : S.stock).find(i => i.name.toLowerCase() === k), c]).filter(x => x[0]);
   const asks = l.filter(x => x.ask); if (asks.length === 1 && l.length === 1) { const x = asks[0], top = ids(x.list)[0]; if (!x.p || x.p.qty == null) x.heard = tail; if (top && top[1] > -1 && !x.ask.includes(top[0].id)) x.ask = [top[0].id, ...x.ask].slice(0, 6); return true; }
   const verb = /(^| )(i )?(i[zs][bp]|obri|[zp]?o?bris|makn|maks|uklon|skin|izbac|delet|potro|porab)/.test(vf(raw)), lost = l.length > 0 && l.every(x => x.help); // naredba se ne razumije, ali artikal možda da
   if (asks.length || l.some(x => x.undo || x.recs || x.cook || /^(✓|🛒|Imaš)/.test(x.t || '')) || !(verb || lost)) return false;
-  const c = ids(false).filter((x, i, a) => x[1] > a[0][1] - 2 && (verb || a[0][1] > -3)).slice(0, 3); if (!c.length) return false; ui.vout = [{ask:c.map(x => x[0].id), p:{name:c[0][0].name, qty:null}, list:false, said:'', guess:true, heard:tail || raw.split(' ').slice(1).join(' ')}]; return true;
+  const c = ids(false).filter((x, i, a) => x[1] > a[0][1] - 2 && (verb || a[0][1] > -3)).slice(0, 3); if (!c.length) return false; ui.vout = [{ask:c.map(x => x[0].id), p:{name:c[0][0].name, qty:null}, list:false, said:'', guess:true, any:!verb, cmd:'buy', heard:tail}]; return true;
+}
+function voiceAlt(rank, tail) { // dodavanje i pitanja: ako liči na nešto tvoje, predloži to
+  const l = ui.vout || [], x = l[0]; if (l.length !== 1 || !x.nm || !rank || !rank.length) return false; const own = rank.find(([k]) => k === x.nm.toLowerCase() || sameItem(k, x.nm)), base = own ? own[1] : -9;
+  if (own && own[1] > -.8) return false; const a = rank.filter(([k, c]) => c > -1.8 && c > base && c > rank[0][1] - 1 && !sameItem(k, x.nm)).slice(0, 3).map(([k]) => voiceMine().find(n => n.toLowerCase() === k)).filter(Boolean); if (!a.length) return false; x.alt = a; x.heard = tail; return true;
+}
+function voicePickAlt(k, name) { // „Možda misliš“: vrati prethodno, uradi isto s pravim artiklom i zapamti izgovor
+  const x = (ui.vout || [])[k]; if (!x || !x.cmd) return; if (ui.vsnap) { const o = JSON.parse(ui.vsnap); S.stock = o.stock; S.shop = o.shop; ui.vsnap = null; save(); }
+  if (x.p.qty == null) voiceLearn(name, x.heard); ui.vlast = null; const l = voiceDo('', [{cmd:x.cmd, items:[{...x.p, name}]}]); render(); voiceOut(l);
+}
+function voiceFix(v) { // promašio je, pa si naredbu ispravio rukom: zapamti izgovor
+  const h = ui.vlast; ui.vlast = null; if (!h || !h.tail || h.v === v) return; const c = voiceParse(v), it = c.length === 1 && c[0].items.length === 1 ? c[0].items[0] : null; if (!it || it.qty != null) return;
+  const f = voiceFind(it.name, [...S.stock, ...S.shop]).sure, name = f.length ? f[0].name : voiceName(it.name); const ok = voiceLearn(name, h.tail); if (!voiceMine().some(n => n.toLowerCase() === name.toLowerCase())) { S.prefs.known = [...voiceMine(), name].slice(-250); save(); } if (ok) toast(`Zapamćeno: ${name}`);
 }
 function voiceLex() { // riječi koje mikrofon očekuje; tvoje imaju prednost, a nazivi od 2-3 riječi slušaju se i zajedno
   const m = new Map(), used = new Set(), split = n => n.toLowerCase().split(/[^a-zčćžšđ]+/).filter(w => w.length > 2);
-  const put = (w, s, b) => { s = s.filter(x => !used.has(x)); if (!s.length || m.has(w)) return; s.forEach(x => used.add(x)); m.set(w, {w, s, b}); };
+  const put = (w, s, b) => { s = s.filter(x => !used.has(x)); if (!s.length) return; s.forEach(x => used.add(x)); if (m.has(w)) m.get(w).s.push(...s); else m.set(w, {w, s, b}); };
   const add = (names, b) => names.forEach(n => { const l = split(n); if (l.length > 1 && l.length < 4) put(l.join(' '), l.reduce((a, w) => a.flatMap(x => saysOf(w).slice(0, 4).map(y => (x + ' ' + y).trim())), ['']).slice(0, 16), b); l.forEach(w => put(w, saysOf(w), b)); });
   V_CMD.forEach(w => { put(w, [w], 2.6); if (m.get(w) && /^(izb|zb|pob|bri|obr|mak|ukl|ski|bac|pot|por|poj|pop|nes|zma|pok|dod|sta|uba|upi|tre|rab|kup|fal|uzm)/.test(w) && !/kupov/.test(w)) m.get(w).c = 1; });
-  mineSay().forEach(([n, l]) => put(n, l, 3.2)); add([...S.stock, ...S.shop].map(i => i.name).slice(-300), 3.2); add(S.recipes.map(r => r.title).slice(-150), 2.4); add(Object.values(S.codes).map(c => c.n).slice(-150), 2.4); add(V_NOM, 2.2); add(V_ENP, 2.8); add([...V_EN.keys()], 2.2);
+  mineSay().forEach(([n, l]) => put(n, l, 3.2)); add([...S.stock, ...S.shop].map(i => i.name).slice(-300), 3.2); add(voiceMine(), 2.6); add(S.recipes.map(r => r.title).slice(-150), 2.4); add(Object.values(S.codes).map(c => c.n).slice(-150), 2.4); add(V_NOM, 2.2); add(V_ENP, 2.8); add([...V_EN.keys()], 2.2);
   return [...m.values()];
 }
 function voiceSnapWords(t) { // „čokovada“ -> „čokolada“: nepoznatu riječ zamijeni poznatom ako se razlikuje za jedno slovo
@@ -1285,7 +1302,7 @@ async function micDone() {
   try {
     const cut = (await to16k(x.parts, x.n, x.rate)), k = 16000 / x.rate, pcm = x.spoke >= 3 ? cut.slice(Math.max(0, Math.floor(x.from * k) - 8000), Math.ceil(x.to * k) + 8000) : cut; let pk = 0; for (const v of pcm) if (Math.abs(v) > pk) pk = Math.abs(v); if (pk > .0005) for (let i = 0; i < pcm.length; i++) pcm[i] *= .8 / pk;
     const {text:best, raw, tail, rank} = await asrSend('run', pcm, voiceLex(), voiceItems()), text = !voiceReady(best) && raw && voiceReady(raw) ? raw : best; if (ASR.my !== my || !$('#vin')) return; const heard = text.replace(/\s+([.,!?])/g, '$1').replace(/[.,!]+$/, '').trim(), v = voiceSnapWords(heard);
-    if (!v) { vmsg('Nisam razumio. Dodirni mikrofon i probaj opet.'); return; } $('#vin').value = v; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); voiceRun(v); if ($('#vres') && voiceGuess(raw + ' ' + v, tail, rank)) voiceOut(ui.vout); if ((ui.vout || []).some(x => x.help || x.guess)) micMode(micMode() === '1' ? '0' : '1');
+    if (!v) { vmsg('Nisam razumio. Dodirni mikrofon i probaj opet.'); return; } $('#vin').value = v; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); const own = voiceTail(raw, tail); ui.vlast = {v, tail:own}; voiceRun(v); if ($('#vres') && (voiceGuess(raw + ' ' + v, own, rank) || voiceAlt(rank, own))) voiceOut(ui.vout); if ((ui.vout || []).some(x => x.help || x.guess)) micMode(micMode() === '1' ? '0' : '1');
   } catch (e) { console.warn('asr', e); if (ASR.my !== my) return; asrFree(); vmsg('Prepoznavanje nije uspjelo. Probaj opet. (' + e.message + ')'); }
 }
 let vauto = 0, vlen = 0;
@@ -1300,7 +1317,7 @@ function voiceTyped(el, e) { // diktat ubacuje cijele riječi odjednom, prsti sl
   vauto = setTimeout(() => { vauto = 0; if ($('#vin') !== el) return; const v = el.value.trim(); if (!v || !voiceReady(v)) return; el.blur(); voiceRun(v); el.value = ''; vlen = 0; vmsg('Čuo sam: „' + v + '“. Za novu naredbu dodirni mikrofon.'); }, 1800);
 }
 const voiceReady = v => !!voiceKind(v) || voiceParse(v).some(c => c.items.length) || (ui.vout || []).some(x => x.ask);
-function voiceSheet() { ui.vsnap = null; ui.vout = [];
+function voiceSheet() { ui.vsnap = null; ui.vout = []; ui.vlast = null;
   modal(`<h3>Šta da uradim?</h3><button id="vmic" class="vmic" data-a="vmic" aria-label="Reci naredbu">${MIC}</button><p id="vmsg" class="muted" role="status" style="text-align:center;margin-bottom:12px"></p>
     <div id="vbar" class="vbar" hidden><i></i></div><button id="vget" class="btn" data-a="vget" hidden>⬇︎ Preuzmi (najbolje preko Wi-Fija)</button>
     <form id="vform" class="row field"><input id="vin" aria-label="Naredba" placeholder="npr. izbriši mlijeko" autocomplete="off" enterkeyhint="go"><button class="btn addb">OK</button></form><div id="vres" role="status">${voiceHelp()}</div>
@@ -1749,6 +1766,7 @@ document.addEventListener('click', async e => {
     case 'vundo': voiceUndo(); break;
     case 'vyes': voiceYes(+t.dataset.k, id); render(); voiceOut(ui.vout); break;
     case 'vleft': { const x = (ui.vout || [])[+t.dataset.k]; if (x) { x.ask = [id]; voiceOut(ui.vout); const f = $('.vleft input'); if (f) f.focus(); } break; }
+    case 'valt': voicePickAlt(+t.dataset.k, t.dataset.n); break;
     case 'vcook': closeModal(); go('cook'); break;
     case 'vdisc': closeModal(); ui.dq = t.dataset.n; ui.cat = 'SEARCH'; ui.tab = 'discover'; ui.view = null; render(true); break;
     case 'vall': voiceAll(); render(); voiceOut(ui.vout); break;
@@ -1792,7 +1810,7 @@ document.addEventListener('submit', async e => {
   if (e.target.classList.contains('vleft')) {
     const k = +e.target.dataset.k, i = e.target.querySelector('input'), x = (ui.vout || [])[k], b = x && voiceAmount(i.value, voiceOdd1(x));
     if (b) { voiceLeft(k, b); render(); voiceOut(ui.vout); } else { toast('Upiši količinu, npr. 300 g ili 3'); i.focus(); } return; }
-  if (id === 'vform') { const v = $('#vin').value.trim(); if (v) { voiceStop(); $('#vin').blur(); voiceRun(v); } }
+  if (id === 'vform') { const v = $('#vin').value.trim(); if (v) { voiceStop(); $('#vin').blur(); voiceFix(v); voiceRun(v); } }
   if (id === 'scanform') scanAdd(e.target.dataset.key);
   if (id === 'cform') {
     $('#cin').value.split(',').map(x => x.trim()).filter(Boolean).forEach(x => ui.extra.push(x)); render(); $('#cin').focus(); }
